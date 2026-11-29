@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(6);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(7);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -166,5 +166,36 @@ test('captions: consent first, then segments land on the timeline and can be sty
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'מחק את כל הכתוביות' }).click();
   await expect(page.locator('.pill-caption')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('AI voice: text becomes a voiceover on the timeline', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  // 1 second of 24kHz 16-bit mono tone, like Gemini's raw PCM answer
+  const pcm = Buffer.alloc(48000);
+  for (let i = 0; i < 24000; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 10) * 8000), i * 2);
+  let sentText = '';
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    const body = r.request().postDataJSON();
+    sentText = body.contents[0].parts[0].text;
+    expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: pcm.toString('base64') } }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'קול AI' }).click();
+  await page.locator('.sheet textarea').fill('יום שלישי בפרו');
+  await page.locator('.chip', { hasText: 'רגוע' }).click();
+  await page.getByRole('button', { name: /^הוספה ב-/ }).click();
+  await expect(page.locator('.modal')).toContainText('הטקסט להקראה');
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 20_000 });
+  expect(sentText).toContain('יום שלישי בפרו');
+  expect(sentText).toContain('calmly');
   expect(errors).toEqual([]);
 });

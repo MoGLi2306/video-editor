@@ -22,6 +22,7 @@ const P: Record<string, string> = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   captions: 'M3 6h18v12H3zM7 11h4M13 11h4M7 14h7M16 14h1',
+  voice: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {

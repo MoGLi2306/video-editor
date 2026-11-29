@@ -14,6 +14,7 @@ function rootTools(): Tool[] {
     { icon: 'text', label: 'טקסט', run: () => { addText(); panel.value = 'text-edit'; } },
     { icon: 'music', label: 'מוזיקה', run: () => void addMusic() },
     { icon: 'mic', label: 'הקלטת קול', run: open('record') },
+    { icon: 'voice', label: 'קול AI', run: open('voice') },
     { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
   ];
 }
