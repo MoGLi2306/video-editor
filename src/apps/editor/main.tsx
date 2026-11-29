@@ -23,6 +23,18 @@ async function boot() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { player.pause(); void saveNow(); } });
 window.addEventListener('pagehide', () => void saveNow());
 
+// Offline support in the published app. A new version waits until the user reopens the app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) say('יש גרסה חדשה של האפליקציה. היא תיטען בפתיחה הבאה.', 5000);
+      });
+    });
+  }).catch((e) => console.warn('service worker', e));
+}
+
 // Development only (never in the published app): lets automated tests add clips without the file picker.
 if (import.meta.env.DEV) {
   void Promise.all([import('./actions'), import('../../project/store'), import('../../features/ai/gemini'), import('./state')]).then(([a, s, g, st]) =>
