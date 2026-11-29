@@ -12,11 +12,14 @@ import { FilterPanel, TransitionPanel } from '../../features/effects/EffectPanel
 import { TextEditPanel, TextStylePanel, TextAnimPanel } from '../../features/text/TextPanels';
 import { AudioVolumePanel, RecordPanel } from '../../features/audio/AudioPanels';
 import { ExportPanel } from '../../features/export/ExportPanel';
+import { AiSettingsPanel } from '../../features/ai/AiSettingsPanel';
+import { ConsentDialog } from '../../features/ai/consent';
 
 const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
+  'ai-settings': AiSettingsPanel,
 } as const;
 
 export function App() {
@@ -42,6 +45,7 @@ export function App() {
       {Open ? <Open /> : <Toolbar />}
       {busy.value && <div class="busy" role="status"><span class="spinner" />{busy.value}</div>}
       {toast.value && <div class="toast" role="status">{toast.value}</div>}
+      <ConsentDialog />
     </div>
   );
 }

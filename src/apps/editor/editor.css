@@ -60,6 +60,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-ac
   width: 100%;
 }
 .btn-primary.big { min-height: 58px; max-width: 360px; }
+.btn-primary:disabled { background: var(--surface-2); color: var(--muted); cursor: default; }
 .note { color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
 .note.error { color: var(--bad); }
 
@@ -213,3 +214,26 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } .rec-btn span { transition: none; } }
+
+/* ---------- AI settings and consent ---------- */
+.text-field {
+  width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; user-select: text; -webkit-user-select: text;
+}
+.field { display: grid; gap: 8px; }
+.key-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.note.ok { color: var(--ok); }
+.note.warn { color: var(--warn); }
+.advanced summary { min-height: 44px; display: flex; align-items: center; color: var(--text); cursor: pointer; }
+.advanced .field { margin-top: 10px; }
+.modal-back {
+  position: fixed; inset: 0; background: rgba(5, 10, 20, .72); z-index: 30;
+  display: grid; align-items: end; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+}
+.modal { background: var(--surface); border-radius: 20px; padding: 18px; display: grid; gap: 8px; max-width: 520px; margin: 0 auto; width: 100%; }
+.modal h2 { margin: 0; font-size: 1.15rem; }
+.modal p { margin: 0; }
+.send-list { margin: 0; padding-inline-start: 1.2em; color: var(--text); }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
+.check input { width: 22px; height: 22px; accent-color: var(--sun); flex: none; }
+.modal-actions { display: grid; gap: 8px; margin-top: 6px; }

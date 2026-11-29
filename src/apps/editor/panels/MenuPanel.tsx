@@ -22,6 +22,7 @@ export function MenuPanel() {
         <button class="menu-item" onClick={() => {
           if (confirm('להתחיל פרויקט חדש? הפרויקט הנוכחי יימחק.')) { resetProject(); select(null); }
         }}>פרויקט חדש</button>
+        <button class="menu-item" onClick={() => (panel.value = 'ai-settings')}>הגדרות AI (Gemini)</button>
         <a class="menu-item" href="./diagnostics.html">אבחון: בדיקת הטלפון ושליחת דוח</a>
         {usage && <p class="note">אחסון: {usage}</p>}
       </div>

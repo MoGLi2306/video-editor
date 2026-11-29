@@ -1,5 +1,6 @@
 // Media library: imported files, their copies in app storage (OPFS) and timeline thumbnails.
 import { CanvasSink } from 'mediabunny';
+import { signal } from '@preact/signals';
 import { openInput } from './input';
 import { probe } from './probe';
 import type { MediaRef } from '../project/types';
@@ -72,6 +73,7 @@ export async function restore(media: Record<string, MediaRef>): Promise<string[]
       missing.push(id);
     }
   }
+  libraryVersion.value++;
   return missing;
 }
 
@@ -91,11 +93,15 @@ export function objectUrl(id: string): string | undefined {
 export function thumbnails(m: MediaRef): Promise<string[]> {
   let p = thumbs.get(m.id);
   if (!p) {
+    if (!files.has(m.id)) return Promise.resolve([]); // not restored yet: don't cache the empty result
     p = makeThumbs(m);
     thumbs.set(m.id, p);
   }
   return p;
 }
+
+/** Bumped whenever files become available (import or restore), so views can reload thumbnails. */
+export const libraryVersion = signal(0);
 
 async function makeThumbs(m: MediaRef): Promise<string[]> {
   const f = files.get(m.id);

@@ -99,3 +99,26 @@ test('edit flow: import, split, text, filter, undo, export', async ({ page, brow
   await expect(page.locator('.pill-text')).toContainText('יום ראשון');
   expect(errors).toEqual([]);
 });
+
+test('AI settings: key is stored only after saving, shown masked, and can be deleted', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => localStorage.removeItem('ai-settings'));
+  await page.reload();
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('button', { name: 'הגדרות AI (Gemini)' }).click();
+  const field = page.locator('.sheet input[type=password]');
+  await expect(field).toBeVisible();
+  await expect(page.locator('.sheet')).toContainText('Google משתמשת בתוכן');
+  // a fake key never leaves the page as plain text in the UI
+  await field.fill('FAKE_KEY_FOR_TESTS_ONLY_1234567890');
+  await page.route('https://generativelanguage.googleapis.com/**', (r) =>
+    r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }) }));
+  await page.getByRole('button', { name: 'שמירה ובדיקה' }).click();
+  await expect(page.locator('.sheet .note.error')).toHaveText('המפתח לא תקין. בדוק אותו בהגדרות ה-AI.');
+  await expect(page.locator('.key-row')).toContainText('7890');
+  await expect(page.locator('.sheet')).not.toContainText('FAKE_KEY_FOR_TESTS');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'מחיקה' }).click();
+  await expect(field).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ai-settings') ?? '{}').apiKey)).toBe('');
+});
