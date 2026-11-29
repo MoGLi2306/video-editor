@@ -48,6 +48,14 @@ export function setResult(group: string, list: HTMLElement, r: CheckResult): voi
   d.hidden = !r.detail;
 }
 
+export function getResult(id: string): CheckResult | undefined {
+  return results.get(id);
+}
+
+export function resultsInGroup(group: string): CheckResult[] {
+  return [...results.values()].filter((r) => r.group === group);
+}
+
 export function logError(where: string, err: unknown): void {
   const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   errors.push(`[${new Date().toISOString()}] ${where}: ${msg}`);
