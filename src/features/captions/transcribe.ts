@@ -50,13 +50,14 @@ function prompt(lang: Lang, length: number) {
 /** Moves a start time to the nearest point where the voice is actually loud enough. */
 function snapStart(e: Float32Array, t: number, thr: number): number {
   const f = Math.round(t / FRAME);
-  const win = Math.round(0.5 / FRAME);
+  const back = Math.round(0.5 / FRAME), ahead = Math.round(1.5 / FRAME);
   if ((e[f] ?? 0) >= thr) {
     let i = f;
-    while (i > f - win && i > 0 && e[i - 1] >= thr) i--;
+    while (i > f - back && i > 0 && e[i - 1] >= thr) i--;
     return i * FRAME;
   }
-  for (let i = f; i < Math.min(e.length, f + win); i++) if (e[i] >= thr) return i * FRAME;
+  // quiet at the given time: the voice usually starts a little later
+  for (let i = f; i < Math.min(e.length, f + ahead); i++) if (e[i] >= thr) return i * FRAME;
   return t;
 }
 
@@ -112,14 +113,26 @@ export async function transcribe(
       onWait: (s) => onStatus(`הגענו למכסה החינמית. ממשיך בעוד ${s} שניות…`),
     });
     for (const s of res.segments ?? []) {
-      const text = String(s.text ?? '').trim();
-      if (!text) continue;
-      let start = Math.max(0, Math.min(c.to - c.from, Number(s.start) || 0)) + c.from;
-      let end = Math.max(0, Math.min(c.to - c.from, Number(s.end) || 0)) + c.from;
-      if (end <= start) end = start + Math.min(3, 0.35 * text.split(/\s+/).length + 0.4);
-      start = snapStart(e, start, thr);
-      out.push(...splitLong({ start, end: Math.max(end, start + 0.4), text }));
+      const len = c.to - c.from;
+      out.push({ start: clamp(Number(s.start) || 0, len) + c.from, end: clamp(Number(s.end) || 0, len) + c.from, text: String(s.text ?? '') });
     }
+  }
+  return postProcess(out, e, thr, buf.duration);
+}
+
+const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
+
+/** Shared clean-up for every speech-to-text source: snap starts to the voice, split long lines, remove overlaps. */
+export function postProcess(raw: Segment[], e: Float32Array, thr: number, duration: number): Segment[] {
+  const out: Segment[] = [];
+  for (const s of raw) {
+    const text = s.text.trim();
+    if (!text) continue;
+    let start = clamp(s.start, duration);
+    let end = clamp(s.end, duration);
+    if (end <= start) end = start + Math.min(3, 0.35 * text.split(/\s+/).length + 0.4);
+    start = snapStart(e, start, thr);
+    out.push(...splitLong({ start, end: Math.max(end, start + 0.4), text }));
   }
   out.sort((a, b) => a.start - b.start);
   // no overlaps, and a small minimum duration so a caption can be read

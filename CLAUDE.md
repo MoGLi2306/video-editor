@@ -26,7 +26,8 @@
   - נבדק מהדפדפן (2026-11-29): ‏CORS עובד ל-generateContent ול-interactions, והכותרת Api-Revision נחסמת. עם מפתח אמיתי: `gemini-3.5-flash-lite` עונה תוך שנייה (ברירת המחדל). ‏`gemini-3.8-flash` לא ענה 2 דקות. ‏`gemini-2.5-flash-lite` "לא זמין למשתמשים חדשים". ‏TTS עם `gemini-3.8-flash-tts` והקול Kore החזיר WAV בעברית תוך 2.3 שניות. ‏responseSchema עוד לא נבדק.
   - למשתמש יש מפתח, והוא שמור בחלונית הדפדפן (localhost:5190). המפתח לא מתחיל ב-AIza, אז לא להניח פורמט.
   - שלב 2 (כתוביות דרך Gemini): נבנה. בדיקה אמיתית: קריינות AI בעברית תומללה נכון לגמרי תוך 2 שניות, עם תזמון מדויק. ‏responseSchema (JSON schema באותיות קטנות) עובד. כתוביות הן TextItem עם `caption: true`.
-  - הבא בתור: כתוביות על הטלפון (Whisper דרך Transformers.js ‏4.3.2), אחר כך קול AI כפאנל, עריכה אוטומטית וצ'אט.
+  - שלב 3 (כתוביות על הטלפון): נבנה. במחשב, בחלונית: ההורדה (252MB) עברה. אותה קריינות תומללה תוך 38 שניות (כולל טעינת המודל) עם תזמון נכון. "מאצ'ו פיצ'ו" יצא שגוי, וזו מגבלה של המודל הקטן בעברית. המהירות על iPhone לא ידועה.
+  - הבא בתור: קול AI כפאנל, אחר כך עריכה אוטומטית וצ'אט.
   - בדיקות בחלונית: `window.__dev` (רק בפיתוח) נותן גישה ל-actions, ‏store, ‏gemini ו-state של המופע שרץ. ייבוא מודולים ישירות יוצר עותק נפרד.
   - כשבודקים שליחה בשם המשתמש, אחר כך להחזיר את `privacyAccepted` ל-false, כדי שהוא יראה את הודעת הפרטיות בעצמו.
 - **אבחון:** דף הבדיקה של שלב 0 עבר ל-`diagnostics.html`, ויש אליו קישור מהתפריט.
@@ -69,7 +70,9 @@ src/
     ai/AiSettingsPanel.tsx     מסך הגדרות AI (מהתפריט)
     ai/consent.tsx             askSend(): חלון "מה נשלח ובאיזה גודל" לפני כל שליחה, עם הודעת פרטיות בפעם הראשונה
     captions/transcribe.ts     כתוביות: מיקס דיבור (בלי מוזיקה) ל-WAV ‏16kHz, שליחה ל-Gemini בחלקים של 5 דקות, הצמדת תחילת כתובית לעוצמת הקול, פיצול מאוזן
-    captions/CaptionsPanel.tsx מסך הכתוביות: יצירה, שפה, 4 סגנונות, גודל וגובה לכולן, רשימה לעריכת טקסט ותזמון
+    captions/CaptionsPanel.tsx מסך הכתוביות: בחירת מנוע (Gemini או הטלפון), שפה, הורדת מודל, 4 סגנונות, גודל וגובה, רשימה לעריכה
+    captions/local.ts          כתוביות על הטלפון: הורדה חד-פעמית, הרצת ה-worker, סינון "תודה רבה" שלא נאמר, קיבוץ מילים, השלמת סופים לפי עוצמה
+    captions/whisper.worker.ts Whisper ב-worker: ‏Transformers.js 4.3.2, ‏onnx-community/whisper-small q8 (כ-252MB), ‏WASM חוט אחד, קובצי ORT ארוזים באפליקציה
   engine/wav.ts                toWav() (מונו 16-bit) ו-energy() (עוצמה כל 20ms)
   apps/feasibility/            דף האבחון (שלב 0)
   styles/tokens.css            צבעים, פונט ובסיס משותפים
@@ -82,7 +85,7 @@ docs/FEATURES.md               היקף הפיצ'רים
 **איך מוסיפים כלי:** פאנל חדש בתיקיית הפיצ'ר, שם ב-`Panel` ב-`state.ts`, רישום ב-`PANELS` ב-`App.tsx`, וכפתור ב-`Toolbar.tsx`.
 
 ## טכני
-- Vite 8.3.8, ‏TypeScript 7.0.2, ‏Preact 11.2.0, ‏@preact/signals 2.11.4, ‏idb-keyval 6.3.0, ‏Mediabunny 1.66.0 ‏(MPL-2.0), ‏@mediabunny/aac-encoder 1.66.0 (נטען רק אם אין AAC מובנה), פונטים Fontsource 5.3.0 ‏(OFL): Rubik, ‏Heebo, ‏Assistant, ‏Secular One, ‏Suez One, ‏Karantina. ‏Playwright 1.65.1.
+- Vite 8.3.8, ‏TypeScript 7.0.2, ‏Preact 11.2.0, ‏@huggingface/transformers 4.3.2 (Apache-2.0), ‏onnxruntime-web 1.31.0-dev.20260914 (MIT), ‏@preact/signals 2.11.4, ‏idb-keyval 6.3.0, ‏Mediabunny 1.66.0 ‏(MPL-2.0), ‏@mediabunny/aac-encoder 1.66.0 (נטען רק אם אין AAC מובנה), פונטים Fontsource 5.3.0 ‏(OFL): Rubik, ‏Heebo, ‏Assistant, ‏Secular One, ‏Suez One, ‏Karantina. ‏Playwright 1.65.1.
 - ייצוא: H.264 ‏1080x1920 ‏30fps + AAC ‏48kHz stereo, נכתב בזרימה ל-OPFS (או לזיכרון אם אין createWritable).
 - `base` ב-Vite הוא `/video-editor/`. ה-build הוא multi-page (‏index ו-diagnostics). פריסה דרך `.github/workflows/deploy.yml`.
 - פיתוח: `npm run dev`. בחלונית התצוגה: שרת "video-editor" (פורט 5190) ב-`../.claude/launch.json`. בזמן פיתוח `window.__addClips(files)` מוסיף קליפים בלי בורר קבצים.

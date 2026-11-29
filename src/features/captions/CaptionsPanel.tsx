@@ -9,6 +9,13 @@ import { player, time } from '../../apps/editor/preview/player';
 import { fmtTime } from '../../apps/editor/ui/format';
 import { GeminiError } from '../ai/gemini';
 import { transcribe, type Lang } from './transcribe';
+import { transcribeLocal, downloadModel, modelReady, download, MODEL_MB } from './local';
+
+type Engine = 'gemini' | 'local';
+const ENGINES: { id: Engine; label: string }[] = [
+  { id: 'gemini', label: 'Gemini (מדויק, צריך אינטרנט)' },
+  { id: 'local', label: 'על הטלפון (בלי אינטרנט)' },
+];
 
 type Style = Pick<TextItem, 'font' | 'size' | 'color' | 'stroke' | 'background' | 'bold' | 'anim'>;
 const STYLES: { id: string; label: string; style: Style }[] = [
@@ -26,6 +33,7 @@ const captions = () => project.value.texts.filter((t) => t.caption).sort((a, b) 
 export function CaptionsPanel() {
   const list = captions();
   const [lang, setLang] = useState<Lang>('auto');
+  const [engine, setEngine] = useState<Engine>(navigator.onLine ? 'gemini' : 'local');
   const [status, setStatus] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const first = list[0];
@@ -35,7 +43,11 @@ export function CaptionsPanel() {
     abort.current = new AbortController();
     setStatus('מתחיל…');
     try {
-      const segs = await transcribe(project.value, lang, abort.current.signal, setStatus);
+      const t0 = performance.now();
+      const segs = engine === 'local'
+        ? await transcribeLocal(project.value, lang, abort.current.signal, setStatus)
+        : await transcribe(project.value, lang, abort.current.signal, setStatus);
+      console.info(`captions (${engine}) took ${((performance.now() - t0) / 1000).toFixed(1)}s`);
       if (!segs) { setStatus(null); return; }
       if (!segs.length) { setStatus(null); say('לא נמצא דיבור לתמלול.'); return; }
       const style = first ? pickStyle(first) : STYLES[0].style;
@@ -53,7 +65,18 @@ export function CaptionsPanel() {
     }
   }
 
-  const applyStyle = (s: Style) => change((p) => { for (const t of p.texts) if (t.caption) Object.assign(t, s); });
+  async function getModel() {
+    if (!confirm(`להוריד עכשיו כ-${MODEL_MB}MB? כדאי להיות מחובר ל-Wi-Fi.`)) return;
+    abort.current = new AbortController();
+    try {
+      await downloadModel(abort.current.signal);
+      say('המודל הורד. מעכשיו אפשר ליצור כתוביות גם בלי אינטרנט.');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') say(`ההורדה נכשלה: ${(e as Error).message}`, 6000);
+    }
+  }
+
+  const applyStyle =(s: Style) => change((p) => { for (const t of p.texts) if (t.caption) Object.assign(t, s); });
   const editAll = (f: (t: TextItem) => void) => live((p) => { for (const t of p.texts) if (t.caption) f(t); });
   const editOne = (id: string, f: (t: TextItem) => void) => live((p) => { const t = p.texts.find((x) => x.id === id); if (t) f(t); });
 
@@ -67,11 +90,26 @@ export function CaptionsPanel() {
         </div>
       ) : (
         <>
+          <Chips items={ENGINES} value={engine} onPick={setEngine} />
           <Chips items={LANGS} value={lang} onPick={setLang} />
-          <button class="btn-primary" onClick={() => void create()} disabled={!project.value.clips.length}>
-            {list.length ? 'צור מחדש מהדיבור' : 'צור כתוביות מהדיבור'}
-          </button>
-          <p class="note">בלי אינטרנט: יצירה על הטלפון תגיע בשלב הבא.</p>
+          {engine === 'local' && !modelReady.value ? (
+            download.value ? (
+              <div class="dl">
+                <div class="bar"><span style={{ width: `${Math.min(100, (download.value.loaded / download.value.total) * 100)}%` }} /></div>
+                <p class="note">מוריד את המודל… {Math.round(download.value.loaded / 1e6)} מתוך כ-{Math.round(download.value.total / 1e6)}MB</p>
+                <button class="toggle" onClick={() => abort.current?.abort()}>ביטול</button>
+              </div>
+            ) : (
+              <>
+                <p class="note">כדי לתמלל בלי אינטרנט, הטלפון צריך להוריד פעם אחת מודל של כ-{MODEL_MB}MB (רצוי ב-Wi-Fi). אחר כך זה עובד גם בלי רשת. התמלול על הטלפון פחות מדויק בעברית מ-Gemini, ואיטי יותר.</p>
+                <button class="btn-primary" onClick={() => void getModel()}>הורדת המודל ({MODEL_MB}MB)</button>
+              </>
+            )
+          ) : (
+            <button class="btn-primary" onClick={() => void create()} disabled={!project.value.clips.length}>
+              {list.length ? 'צור מחדש מהדיבור' : 'צור כתוביות מהדיבור'}
+            </button>
+          )}
         </>
       )}
 

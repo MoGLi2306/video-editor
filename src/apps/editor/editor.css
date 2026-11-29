@@ -254,3 +254,6 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 /* While a tool panel is open the timeline steps aside so the preview is big enough to judge the result. */
 .timeline-hidden { display: none; }
 .stage { max-height: 52dvh; }
+.dl { display: grid; gap: 8px; }
+.dl .bar { height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
+.dl .bar span { display: block; height: 100%; background: var(--sun); transition: width .3s; }
