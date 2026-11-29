@@ -1,0 +1,34 @@
+/* Shared design tokens and base styles for every screen of the app. */
+@import "@fontsource-variable/rubik/wght.css";
+
+:root {
+  --bg: #10182a;        /* night over the lagoon */
+  --surface: #1a2440;
+  --surface-2: #222e50;
+  --line: #2c3a62;
+  --text: #f3efe6;      /* warm paper */
+  --muted: #9ba4bf;
+  --sun: #ffc861;       /* sunrise gold: the one action colour */
+  --sun-ink: #2a1d00;
+  --ok: #6fdaa3;
+  --bad: #ff8b78;
+  --warn: #ffc861;
+  --radius-lg: 22px;
+  --radius-sm: 12px;
+  --bar-h: 92px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Rubik Variable', -apple-system, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}

@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: 'tests',
+  testDir: 'tests/e2e',
   timeout: 120_000,
-  globalSetup: './tests/global-setup.ts',
+  globalSetup: './tests/e2e/global-setup.ts',
   use: { baseURL: 'http://localhost:4173/video-editor/' },
   webServer: {
     command: 'npm run build && npx vite preview --port 4173 --strictPort',

@@ -1,10 +1,12 @@
-import './style.css';
+import '../../styles/tokens.css';
+import './feasibility.css';
 import type { Conversion } from 'mediabunny';
-import { setResult, buildReport, logError, meta, getResult, type CheckResult, type Status } from './report';
-import { runEnvChecks } from './env';
-import { probe, decodeBenchmark, runExport, copyTest, clearExport, type ProbeInfo } from './media';
+import { setResult, logError, meta, getResult, type CheckResult, type Status } from './report';
+import { $, line, fmtSize, fmtDur, resLabel, meter } from './ui';
+import { startEnv } from './device';
+import { buildSummary, copyReport } from './summary';
+import { probe, decodeBenchmark, runExport, copyTest, clearExport, type ProbeInfo } from '../../engine';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 window.addEventListener('error', (e) => logError('window.error', e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => logError('unhandledrejection', e.reason));
@@ -29,31 +31,6 @@ const put = (group: keyof typeof rows, r: CheckResult) => setResult(group, rows[
 const btnMain = $<HTMLButtonElement>('btn-main');
 const btnBack = $<HTMLButtonElement>('btn-back');
 const fileInput = $<HTMLInputElement>('file-input');
-
-// ---------- helpers ----------
-const icon = (s: Status) =>
-  `<svg class="is-${s === 'running' ? 'na' : s}" aria-hidden="true"><use href="#i-${s === 'running' ? 'na' : s}"/></svg>`;
-
-function line(el: HTMLElement, s: Status, text: string): void {
-  const p = document.createElement('p');
-  p.className = 'verdict-line';
-  p.innerHTML = icon(s);
-  const span = document.createElement('span');
-  span.textContent = text;
-  p.appendChild(span);
-  el.appendChild(p);
-}
-
-const fmtSize = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(n / 1e6))}MB`);
-const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-function resLabel(w: number, h: number): string {
-  const short = Math.min(w, h);
-  if (short >= 2160) return '4K';
-  if (short >= 1500) return '2.7K';
-  if (short >= 1080) return '1080p';
-  if (short >= 720) return '720p';
-  return `${w}x${h}`;
-}
 
 function setMain(text: string, opts: { disabled?: boolean; danger?: boolean } = {}): void {
   btnMain.textContent = text;
@@ -106,36 +83,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && running) logError('visibility', 'app went to background during work');
   if (document.visibilityState === 'visible' && running && !wakeLock) void keepAwake(true);
 });
-
-// ---------- device checks ----------
-async function startEnv(): Promise<void> {
-  const chip = $('device-chip');
-  try {
-    await runEnvChecks(rows.env);
-  } catch (e) { logError('env', e); }
-  const critical = ['webcodecs-video', 'webcodecs-audio', 'h264-encode'];
-  const failedCritical = critical.filter((id) => getResult(id)?.status === 'bad');
-  const ios = getResult('ios-version');
-  const iosOld = ios?.status === 'bad';
-  $('ios-field').hidden = ios?.status !== 'warn';
-  if (failedCritical.length || iosOld) {
-    envBlocked = true;
-    chip.textContent = 'הטלפון: יש בעיה';
-    chip.className = 'device-chip bad';
-    const b = $('blocker');
-    b.hidden = false;
-    b.innerHTML = '<strong></strong><span></span>';
-    b.querySelector('strong')!.textContent = iosOld ? 'צריך לעדכן את ה-iPhone' : 'הדפדפן הזה לא יודע לערוך וידאו';
-    b.querySelector('span')!.textContent = iosOld
-      ? 'עדכן ל-iOS 26 ומעלה: הגדרות ← כללי ← עדכון תוכנה. אחר כך פתח את הדף שוב.'
-      : 'פתח את הדף ב-Safari ב-iPhone עם iOS 26 ומעלה. אם זה כבר המצב, שלח לי את הדוח מהשלב האחרון.';
-    document.querySelectorAll<HTMLButtonElement>('.choice').forEach((c) => (c.disabled = true));
-  } else {
-    chip.textContent = 'הטלפון תומך בעריכת וידאו';
-    chip.className = 'device-chip ok';
-  }
-  render();
-}
 
 // ---------- step 1: pick ----------
 let pendingSource = 'not set';
@@ -224,14 +171,6 @@ fileInput.addEventListener('change', async () => {
 });
 
 // ---------- step 2: run ----------
-const RING = 326.7;
-function meter(p: number, sub: string): void {
-  const pct = Math.max(0, Math.min(1, p));
-  $('ring-fill').style.strokeDashoffset = String(RING * (1 - pct));
-  $('meter-pct').textContent = `${Math.round(pct * 100)}%`;
-  $('meter-sub').textContent = sub;
-}
-
 async function runTest(): Promise<void> {
   if (!file || !info) return;
   running = true;
@@ -406,90 +345,6 @@ document.querySelectorAll<HTMLElement>('.question').forEach((q) => {
   );
 });
 
-// ---------- step 4: summary ----------
-function worst(...ids: string[]): Status {
-  const order: Status[] = ['bad', 'na', 'warn', 'ok'];
-  const sts: Status[] = ids.map((id) => getResult(id)?.status ?? 'na').map((s) => (s === 'running' ? 'na' : s));
-  for (const s of order) if (sts.includes(s)) return s;
-  return 'na';
-}
-
-function buildSummary(): void {
-  const items: { title: string; s: Status; detail: string }[] = [];
-  const envS = envBlocked ? 'bad' : worst('webcodecs-video', 'webcodecs-audio', 'h264-encode');
-  items.push({ title: 'הטלפון תומך בעריכת וידאו', s: envS, detail: envS === 'ok' ? 'כל היכולות הדרושות קיימות' : 'חסרה יכולת. הפרטים בדוח.' });
-
-  const codec = getResult('codec')?.status ?? 'na';
-  items.push({
-    title: 'קריאת הקליפ מהמצלמה', s: codec,
-    detail: codec === 'ok' ? 'הקליפ נקרא כמו שצולם' : codec === 'warn' ? 'הקליפ נקרא, אבל iOS כנראה המיר אותו בדרך' : codec === 'na' ? 'לא נבחר קליפ' : 'הקליפ לא נקרא',
-  });
-
-  const exp = worst('export', 'export-verify');
-  items.push({
-    title: 'ייצוא ל-TikTok עם שמע', s: exp,
-    detail: exp === 'ok' ? '1080x1920, ‏30 פריימים לשנייה, H.264 עם AAC' : exp === 'na' ? 'לא הורץ' : 'הייצוא לא הצליח',
-  });
-
-  if (exportRatio != null) {
-    const perMin = Math.round(exportRatio * 60);
-    items.push({
-      title: 'מהירות', s: exportRatio <= 3 ? 'ok' : 'warn',
-      detail: `דקה של סרטון יוצאת בערך ב-${perMin} שניות${exportRatio > 3 ? '. זה איטי, נחפש דרך לשפר.' : ''}`,
-    });
-  }
-
-  const gal = getResult('gallery')?.status ?? 'na';
-  items.push({ title: 'שמירה בגלריה', s: gal, detail: gal === 'ok' ? 'הסרטון נשמר' : gal === 'bad' ? 'הסרטון לא הופיע' : 'לא נבדק' });
-  const col = getResult('color-check')?.status ?? 'na';
-  items.push({ title: 'צבעים', s: col, detail: col === 'ok' ? 'נראים תקינים' : col === 'bad' ? 'נראים דהויים' : 'לא נבדק' });
-
-  const list = $('summary-list');
-  list.innerHTML = '';
-  for (const it of items) {
-    const li = document.createElement('li');
-    li.innerHTML = `${icon(it.s)}<span><span class="s-title"></span><span class="s-detail"></span></span>`;
-    li.querySelector('.s-title')!.textContent = it.title;
-    li.querySelector('.s-detail')!.textContent = it.detail;
-    list.appendChild(li);
-  }
-
-  const bad = items.filter((i) => i.s === 'bad').length;
-  const open = items.filter((i) => i.s === 'na' || i.s === 'warn').length;
-  const stamp = $('stamp');
-  const status: Status = bad ? 'bad' : open ? 'warn' : 'ok';
-  stamp.className = `stamp ${status === 'ok' ? '' : status}`;
-  stamp.querySelector('use')!.setAttribute('href', `#i-${status}`);
-  void stamp.offsetWidth;
-  stamp.classList.add('reveal');
-  $('t4').textContent = bad ? 'משהו לא עבד' : open ? 'כמעט הכל מוכן' : 'הטלפון מוכן';
-  $('summary-lead').textContent = bad
-    ? 'זה בסדר, בשביל זה בודקים. שלח לי את הדוח ואציע פתרון.'
-    : open
-      ? 'חלק מהבדיקות לא הושלמו או צריכות תשומת לב.'
-      : 'כל הבדיקות עברו. אפשר לעבור לבניית האפליקציה.';
-}
-
-async function copyReport(): Promise<void> {
-  const manual = $<HTMLInputElement>('ios-manual').value.trim();
-  if (manual) meta.iosManual = manual;
-  const text = buildReport();
-  const ta = $<HTMLTextAreaElement>('report-text');
-  ta.value = text;
-  const status = $('report-status');
-  try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = 'הדוח הועתק. הדבק אותו בצ\'אט איתי.';
-    ta.hidden = true;
-  } catch {
-    ta.hidden = false;
-    ta.focus();
-    ta.select();
-    status.textContent = 'לא הצלחתי להעתיק לבד. לחץ לחיצה ארוכה על הטקסט ובחר "העתק".';
-  }
-}
-
-$('btn-restart').addEventListener('click', () => resetClip());
 
 // ---------- main / back ----------
 btnMain.addEventListener('click', () => {
@@ -499,10 +354,10 @@ btnMain.addEventListener('click', () => {
   } else if (step === 2) {
     if (running) cancelFn?.();
     else if (exported) { prepareSave(); go(3); }
-    else if (getResult('export')?.status === 'bad') { buildSummary(); go(4); }
+    else if (getResult('export')?.status === 'bad') { buildSummary(envBlocked, exportRatio); go(4); }
     else void runTest();
   } else if (step === 3) {
-    if (shareTried) { buildSummary(); go(4); }
+    if (shareTried) { buildSummary(envBlocked, exportRatio); go(4); }
     else void share();
   } else {
     void copyReport();
@@ -515,5 +370,7 @@ btnBack.addEventListener('click', () => {
   else if (step > 1) go((step - 1) as Step);
 });
 
+$('btn-restart').addEventListener('click', () => resetClip());
+
 go(1);
-void startEnv();
+void startEnv(rows.env).then((b) => { envBlocked = b; render(); });
