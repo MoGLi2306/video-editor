@@ -24,6 +24,7 @@ export function MenuPanel() {
         }}>פרויקט חדש</button>
         <button class="menu-item" onClick={() => (panel.value = 'ai-settings')}>הגדרות AI (Gemini)</button>
         <a class="menu-item" href="./diagnostics.html">אבחון: בדיקת הטלפון ושליחת דוח</a>
+        <button class="menu-item" onClick={() => (panel.value = 'storage')}>אחסון, גיבוי ודוח שגיאות</button>
         {usage && <p class="note">אחסון: {usage}</p>}
       </div>
     </div>

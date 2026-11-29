@@ -27,6 +27,14 @@ function markStored(id: string) {
 export async function addClips(given?: File[]) {
   const files = given ?? (await pickFiles('video/*,.mp4,.mov', true));
   if (!files.length) return;
+  // warn before running out of space (each clip is copied into app storage)
+  try {
+    const e = await navigator.storage.estimate();
+    const need = files.reduce((n, f) => n + f.size, 0);
+    if (e.quota && e.quota - (e.usage ?? 0) < need * 1.1) {
+      say('אין מספיק מקום לשמור עותק של כל הקליפים. אפשר לערוך, אבל אחרי סגירה תצטרך לבחור אותם שוב. נקה מקום בתפריט ← אחסון.', 7000);
+    }
+  } catch { /* unknown */ }
   let done = 0;
   for (const f of files) {
     busy.value = `מייבא ${done + 1} מתוך ${files.length}…`;

@@ -18,12 +18,13 @@ import { CaptionsPanel } from '../../features/captions/CaptionsPanel';
 import { VoicePanel } from '../../features/ai/VoicePanel';
 import { AutoEditPanel } from '../../features/autoedit/AutoEditPanel';
 import { ChatPanel } from '../../features/chat/ChatPanel';
+import { StoragePanel } from '../../features/storage/StoragePanel';
 
 const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel,
 } as const;
 
 export function App() {

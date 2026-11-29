@@ -7,6 +7,9 @@ import { restore } from '../../engine/library';
 import { loadCustomFonts } from '../../features/text/fonts';
 import { player } from './preview/player';
 import { say } from './state';
+import { installErrorLog } from '../../lib/log';
+
+installErrorLog();
 
 async function boot() {
   render(<App />, document.getElementById('app')!);

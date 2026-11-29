@@ -133,6 +133,42 @@ async function makeThumbs(m: MediaRef): Promise<string[]> {
   }
 }
 
+/** Files kept in app storage, with sizes. */
+export async function listStored(): Promise<{ id: string; size: number }[]> {
+  const out: { id: string; size: number }[] = [];
+  try {
+    const dir = await mediaDir();
+    for await (const [name, h] of (dir as unknown as AsyncIterable<[string, FileSystemHandle]>)) {
+      if (h.kind === 'file') out.push({ id: name, size: (await (h as FileSystemFileHandle).getFile()).size });
+    }
+  } catch { /* no OPFS */ }
+  return out;
+}
+
+/** Temporary export and test files (safe to delete). Returns bytes freed. */
+export async function clearTemp(): Promise<number> {
+  let freed = 0;
+  try {
+    const root = await navigator.storage.getDirectory();
+    for (const name of ['export.mp4', 'stage0-export.mp4', 'copy-test.tmp']) {
+      try { freed += (await (await root.getFileHandle(name)).getFile()).size; await root.removeEntry(name); } catch { /* not there */ }
+    }
+  } catch { /* no OPFS */ }
+  return freed;
+}
+
+/** Re-attaches a file the user picked again (after a restore from backup). Checks it is the same clip. */
+export async function relink(m: MediaRef, file: File): Promise<boolean> {
+  const info = await probe(file).catch(() => null);
+  const dur = info?.duration ?? (await (async () => { const i = openInput(file); try { return await i.computeDuration(); } finally { i.dispose(); } })().catch(() => -1));
+  if (Math.abs(dur - m.duration) > 0.3) return false;
+  files.set(m.id, file);
+  thumbs.delete(m.id);
+  libraryVersion.value++;
+  void store(m.id, file);
+  return true;
+}
+
 export async function removeStored(id: string): Promise<void> {
   files.delete(id);
   try { (await mediaDir()).removeEntry(id); } catch { /* ignore */ }

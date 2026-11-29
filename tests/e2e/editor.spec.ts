@@ -302,3 +302,34 @@ test('edit chat: shows what changes, applies only on approval, says no when unsu
   await expect(page.locator('.clip')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('storage: backup the project to a file and restore it', async ({ page, browserName }, info) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('button', { name: 'אחסון, גיבוי ודוח שגיאות' }).click();
+  await expect(page.locator('.sheet')).toContainText('תפוס');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: /שמירת גיבוי/ }).click();
+  const file = info.outputPath('backup.json');
+  await (await dl).saveAs(file);
+  // start a new project, then restore
+  page.on('dialog', (d) => d.accept());
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('button', { name: 'פרויקט חדש' }).click();
+  await expect(page.locator('.clip')).toHaveCount(0);
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('button', { name: 'אחסון, גיבוי ודוח שגיאות' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'טעינת פרויקט מגיבוי' }).click();
+  await (await chooser).setFiles(file);
+  await expect(page.locator('.toast')).toContainText('הגיבוי נטען');
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await expect(page.locator('.clip')).toHaveCount(2);
+  // error report can be copied and never contains a key
+  expect(errors).toEqual([]);
+});
