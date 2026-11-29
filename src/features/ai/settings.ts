@@ -13,7 +13,9 @@ export interface AiSettings {
 }
 
 const KEY = 'ai-settings';
-export const DEFAULT_MODEL = 'gemini-3.8-flash';
+// Checked 2026-11-29 with a real free key: gemini-3.5-flash-lite answers in <1s; gemini-3.8-flash did not answer in 2 minutes;
+// gemini-2.5-flash-lite is "no longer available to new users".
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_TTS = 'gemini-3.8-flash-tts';
 
 function load(): AiSettings {

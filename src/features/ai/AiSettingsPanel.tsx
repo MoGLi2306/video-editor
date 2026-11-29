@@ -18,7 +18,7 @@ export function AiSettingsPanel() {
       await testConnection();
       setStatus({ ok: true, text: `החיבור עובד עם המודל ${ai.value.model}.` });
     } catch (e) {
-      setStatus({ ok: false, text: e instanceof GeminiError ? e.message : 'החיבור נכשל.' });
+      setStatus({ ok: false, text: e instanceof GeminiError ? `${e.message}${e.detail ? `\nתשובת Google: ${e.detail}` : ''}` : 'החיבור נכשל.' });
     }
     setTesting(false);
   }
@@ -42,7 +42,7 @@ export function AiSettingsPanel() {
           <label class="field">
             <span class="field-label">מפתח Gemini</span>
             <input class="text-field" type="password" autocomplete="off" autocapitalize="off" spellcheck={false} dir="ltr"
-              placeholder="AIza…" value={keyDraft} onInput={(e) => setKeyDraft((e.target as HTMLInputElement).value)} />
+              placeholder="הדבק כאן את המפתח" value={keyDraft} onInput={(e) => setKeyDraft((e.target as HTMLInputElement).value)} />
             <button class="btn-primary" disabled={keyDraft.trim().length < 20}
               onClick={() => { updateAi({ apiKey: keyDraft.trim() }); setKeyDraft(''); void test(); }}>שמירה ובדיקה</button>
           </label>

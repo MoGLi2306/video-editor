@@ -223,6 +223,7 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .field { display: grid; gap: 8px; }
 .key-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .note.ok { color: var(--ok); }
+.note.error { white-space: pre-line; overflow-wrap: anywhere; }
 .note.warn { color: var(--warn); }
 .advanced summary { min-height: 44px; display: flex; align-items: center; color: var(--text); cursor: pointer; }
 .advanced .field { margin-top: 10px; }

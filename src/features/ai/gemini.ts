@@ -21,6 +21,8 @@ export interface GenerateOptions {
 }
 
 export class GeminiError extends Error {
+  /** Google's own error text, with any key removed. */
+  detail = '';
   constructor(message: string, public kind: 'key' | 'quota' | 'network' | 'blocked' | 'bad-request' | 'server', public status = 0) {
     super(message);
   }
@@ -30,6 +32,7 @@ function hebrewMessage(status: number, msg: string): GeminiError {
   if (status === 400 && /API key/i.test(msg)) return new GeminiError('המפתח לא תקין. בדוק אותו בהגדרות ה-AI.', 'key', status);
   if (status === 403) return new GeminiError('למפתח אין הרשאה למודל הזה. נסה מודל אחר בהגדרות.', 'key', status);
   if (status === 404) return new GeminiError('המודל לא נמצא. ייתכן שהשם השתנה: בדוק בהגדרות.', 'bad-request', status);
+  if (status === 429 && /limit:\s*0\b/.test(msg)) return new GeminiError('המודל הזה לא כלול בשכבה החינמית של החשבון שלך. נסה מודל אחר בהגדרות (מתקדם).', 'quota', status);
   if (status === 429) return new GeminiError('הגעת למכסה החינמית. צריך לחכות קצת.', 'quota', status);
   if (status >= 500) return new GeminiError('השרת של Google לא זמין כרגע. נסה שוב בעוד רגע.', 'server', status);
   return new GeminiError(`הבקשה נדחתה: ${redact(msg).slice(0, 200)}`, 'bad-request', status);
@@ -49,30 +52,40 @@ function retryDelay(body: string, attempt: number): number {
   return m ? Math.min(120, Number(m[1]) + 1) : Math.min(60, 8 * 2 ** attempt);
 }
 
-async function post(path: string, body: object, signal?: AbortSignal, onWait?: (s: number) => void): Promise<any> {
+async function post(path: string, body: object, signal?: AbortSignal, onWait?: (s: number) => void, attempts = 4): Promise<any> {
   const key = ai.value.apiKey.trim();
   if (!key) throw new GeminiError('עוד לא הוזן מפתח Gemini. פתח תפריט ← הגדרות AI.', 'key');
-  for (let attempt = 0; attempt < 4; attempt++) {
+  let lastStatus = 0, lastBody = '';
+  for (let attempt = 0; attempt < attempts; attempt++) {
     let r: Response;
+    // never hang forever on a bad connection
+    const timeout = AbortSignal.timeout?.(120_000);
+    const sig = signal && timeout && AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal ?? timeout;
     try {
       r = await fetch(`${BASE}/${path}`, {
-        method: 'POST', signal,
+        method: 'POST', signal: sig,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(body),
       });
     } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e;
+      if ((e as Error).name === 'AbortError' && signal?.aborted) throw e;
+      if ((e as Error).name === 'TimeoutError' || (e as Error).name === 'AbortError') throw new GeminiError('Google לא ענתה תוך 2 דקות. נסה שוב.', 'network');
       throw new GeminiError('אין חיבור לאינטרנט, או שהחיבור נקטע.', 'network');
     }
     const text = await r.text();
     if (r.ok) return JSON.parse(text);
-    if (r.status === 429 && attempt < 3) { await sleep(retryDelay(text, attempt), signal, onWait); continue; }
-    if (r.status >= 500 && attempt < 2) { await sleep(4 * (attempt + 1), signal, onWait); continue; }
-    let msg = text;
-    try { msg = JSON.parse(text)?.error?.message ?? text; } catch { /* not json */ }
-    throw hebrewMessage(r.status, msg);
+    lastStatus = r.status;
+    lastBody = text;
+    if (r.status === 429 && attempt < attempts - 1) { await sleep(retryDelay(text, attempt), signal, onWait); continue; }
+    if (r.status >= 500 && attempt < Math.min(2, attempts - 1)) { await sleep(4 * (attempt + 1), signal, onWait); continue; }
+    break;
   }
-  throw new GeminiError('הגעת למכסה החינמית. נסה שוב מאוחר יותר.', 'quota', 429);
+  let msg = lastBody;
+  try { msg = JSON.parse(lastBody)?.error?.message ?? lastBody; } catch { /* not json */ }
+  const err = hebrewMessage(lastStatus, msg);
+  // keep Google's own words (without the key) for the diagnostics report
+  err.detail = redact(String(msg)).slice(0, 300);
+  throw err;
 }
 
 function textOf(res: any): string {
@@ -133,7 +146,9 @@ function pcmToWav(pcm: Uint8Array<ArrayBuffer>, rate: number): Blob {
 
 /** A one-word request to check the key and model. */
 export async function testConnection(): Promise<string> {
-  return generateText({ parts: [{ text: 'Reply with the single word: OK' }] });
+  // a single attempt, so the user sees Google's answer right away instead of a silent wait
+  const res = await post(`models/${ai.value.model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: 'Reply with the single word: OK' }] }] }, undefined, undefined, 1);
+  return textOf(res);
 }
 
 export async function blobToBase64(b: Blob): Promise<string> {
