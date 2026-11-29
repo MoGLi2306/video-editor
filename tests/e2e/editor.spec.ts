@@ -114,7 +114,8 @@ test('AI settings: key is stored only after saving, shown masked, and can be del
   await page.route('https://generativelanguage.googleapis.com/**', (r) =>
     r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }) }));
   await page.getByRole('button', { name: 'שמירה ובדיקה' }).click();
-  await expect(page.locator('.sheet .note.error')).toHaveText('המפתח לא תקין. בדוק אותו בהגדרות ה-AI.');
+  await expect(page.locator('.sheet .note.error')).toContainText('המפתח לא תקין. בדוק אותו בהגדרות ה-AI.');
+  await expect(page.locator('.sheet .note.error')).toContainText('תשובת Google');
   await expect(page.locator('.key-row')).toContainText('7890');
   await expect(page.locator('.sheet')).not.toContainText('FAKE_KEY_FOR_TESTS');
   page.once('dialog', (d) => d.accept());
