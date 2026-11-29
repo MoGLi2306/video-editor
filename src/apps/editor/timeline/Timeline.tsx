@@ -76,7 +76,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           </div>
           <div class="track track-text">
             {p.texts.map((t) => (
-              <Pill key={t.id} kind="text" id={t.id} start={t.start} len={t.duration} pps={pps} label={t.text.split('\n')[0] || 'טקסט'} />
+              <Pill key={t.id} kind="text" caption={t.caption} id={t.id} start={t.start} len={t.duration} pps={pps} label={t.text.split('\n')[0] || 'טקסט'} />
             ))}
           </div>
           <div class="track track-audio">
@@ -186,7 +186,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   );
 }
 
-function Pill({ kind, id, start, len, pps, label }: { kind: 'text' | 'audio'; id: string; start: number; len: number; pps: number; label: string }) {
+function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'audio'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean }) {
   const sel = selection.value?.kind === kind && selection.value.id === id;
   const [dx, setDx] = useState(0);
 
@@ -212,7 +212,7 @@ function Pill({ kind, id, start, len, pps, label }: { kind: 'text' | 'audio'; id
   }
 
   return (
-    <div class={`pill pill-${kind} ${sel ? 'selected' : ''}`}
+    <div class={`pill pill-${kind} ${caption ? 'pill-caption' : ''} ${sel ? 'selected' : ''}`}
       style={{ left: `${start * pps + dx}px`, width: `${Math.max(24, len * pps)}px` }}
       onPointerDown={(e) => onPointerDown(e as unknown as PointerEvent)}
       onClick={(e) => { e.stopPropagation(); select(sel ? null : { kind, id }); }}>

@@ -52,6 +52,8 @@ export interface TextItem {
   x: number;
   y: number;
   anim: TextAnim;
+  /** True for automatic captions (they share one style and can be replaced together). */
+  caption?: boolean;
 }
 
 export interface AudioItem {

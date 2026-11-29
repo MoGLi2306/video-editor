@@ -14,12 +14,13 @@ import { AudioVolumePanel, RecordPanel } from '../../features/audio/AudioPanels'
 import { ExportPanel } from '../../features/export/ExportPanel';
 import { AiSettingsPanel } from '../../features/ai/AiSettingsPanel';
 import { ConsentDialog } from '../../features/ai/consent';
+import { CaptionsPanel } from '../../features/captions/CaptionsPanel';
 
 const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel,
 } as const;
 
 export function App() {
@@ -41,7 +42,7 @@ export function App() {
       {empty
         ? <div class="empty"><button class="btn-primary big" onClick={() => void addClips()}><Icon name="add" /> הוספת קליפים</button>
             <p class="note">בחר קליפים מהתמונות או מהקבצים. הם לא יוצאים מהטלפון.</p></div>
-        : <Timeline onAdd={() => void addClips()} />}
+        : <div class={Open ? 'timeline-hidden' : ''}><Timeline onAdd={() => void addClips()} /></div>}
       {Open ? <Open /> : <Toolbar />}
       {busy.value && <div class="busy" role="status"><span class="spinner" />{busy.value}</div>}
       {toast.value && <div class="toast" role="status">{toast.value}</div>}

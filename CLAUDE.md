@@ -25,6 +25,10 @@
   - שלב 1 (הגדרות, לקוח, אישור לפני שליחה): נבנה ונבדק.
   - נבדק מהדפדפן (2026-11-29): ‏CORS עובד ל-generateContent ול-interactions, והכותרת Api-Revision נחסמת. עם מפתח אמיתי: `gemini-3.5-flash-lite` עונה תוך שנייה (ברירת המחדל). ‏`gemini-3.8-flash` לא ענה 2 דקות. ‏`gemini-2.5-flash-lite` "לא זמין למשתמשים חדשים". ‏TTS עם `gemini-3.8-flash-tts` והקול Kore החזיר WAV בעברית תוך 2.3 שניות. ‏responseSchema עוד לא נבדק.
   - למשתמש יש מפתח, והוא שמור בחלונית הדפדפן (localhost:5190). המפתח לא מתחיל ב-AIza, אז לא להניח פורמט.
+  - שלב 2 (כתוביות דרך Gemini): נבנה. בדיקה אמיתית: קריינות AI בעברית תומללה נכון לגמרי תוך 2 שניות, עם תזמון מדויק. ‏responseSchema (JSON schema באותיות קטנות) עובד. כתוביות הן TextItem עם `caption: true`.
+  - הבא בתור: כתוביות על הטלפון (Whisper דרך Transformers.js ‏4.3.2), אחר כך קול AI כפאנל, עריכה אוטומטית וצ'אט.
+  - בדיקות בחלונית: `window.__dev` (רק בפיתוח) נותן גישה ל-actions, ‏store, ‏gemini ו-state של המופע שרץ. ייבוא מודולים ישירות יוצר עותק נפרד.
+  - כשבודקים שליחה בשם המשתמש, אחר כך להחזיר את `privacyAccepted` ל-false, כדי שהוא יראה את הודעת הפרטיות בעצמו.
 - **אבחון:** דף הבדיקה של שלב 0 עבר ל-`diagnostics.html`, ויש אליו קישור מהתפריט.
 
 ## מפת קבצים (לקרוא את זה קודם, ולפתוח רק את הקובץ הרלוונטי)
@@ -64,6 +68,9 @@ src/
     ai/gemini.ts               לקוח Gemini מהדפדפן: generateText/generateJson/speak, המתנה וניסיון חוזר ב-429, שגיאות בעברית
     ai/AiSettingsPanel.tsx     מסך הגדרות AI (מהתפריט)
     ai/consent.tsx             askSend(): חלון "מה נשלח ובאיזה גודל" לפני כל שליחה, עם הודעת פרטיות בפעם הראשונה
+    captions/transcribe.ts     כתוביות: מיקס דיבור (בלי מוזיקה) ל-WAV ‏16kHz, שליחה ל-Gemini בחלקים של 5 דקות, הצמדת תחילת כתובית לעוצמת הקול, פיצול מאוזן
+    captions/CaptionsPanel.tsx מסך הכתוביות: יצירה, שפה, 4 סגנונות, גודל וגובה לכולן, רשימה לעריכת טקסט ותזמון
+  engine/wav.ts                toWav() (מונו 16-bit) ו-energy() (עוצמה כל 20ms)
   apps/feasibility/            דף האבחון (שלב 0)
   styles/tokens.css            צבעים, פונט ובסיס משותפים
 tests/e2e/                     Playwright: editor.spec.ts, feasibility.spec.ts, global-setup.ts (יוצר קליפים לבדיקה ב-ffmpeg)

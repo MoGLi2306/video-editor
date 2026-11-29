@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(5);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(6);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -122,4 +122,49 @@ test('AI settings: key is stored only after saving, shown masked, and can be del
   await page.getByRole('button', { name: 'מחיקה' }).click();
   await expect(field).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ai-settings') ?? '{}').apiKey)).toBe('');
+});
+
+test('captions: consent first, then segments land on the timeline and can be styled and removed', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: true, privacyAccepted: false })));
+  await page.reload();
+  let sent = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    sent++;
+    const body = r.request().postDataJSON();
+    expect(body.contents[0].parts[1].inline_data.mime_type).toBe('audio/wav');
+    const segments = [
+      { start: 0.5, end: 1.6, text: 'היום אנחנו בקוסקו' },
+      { start: 1.8, end: 3.2, text: 'הנוף פה פשוט מדהים ומחר בבוקר אנחנו עולים למאצו פיצו' },
+    ];
+    await r.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ segments }) }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'כתוביות' }).click();
+  await page.getByRole('button', { name: 'צור כתוביות מהדיבור' }).click();
+  // consent dialog: privacy notice, Wi-Fi confirmation required before sending
+  const modal = page.locator('.modal');
+  await expect(modal).toContainText('Google משתמשת בתוכן');
+  await expect(modal.getByRole('button', { name: 'שליחה' })).toBeDisabled();
+  await modal.locator('input[type=checkbox]').check();
+  await modal.getByRole('button', { name: 'שליחה' }).click();
+  // the long segment is split into balanced captions
+  await expect(page.locator('.cap-list li')).toHaveCount(3, { timeout: 30_000 });
+  expect(sent).toBe(1);
+  await page.locator('.chip', { hasText: 'צהוב' }).click();
+  await page.locator('.done').click();
+  await expect(page.locator('.pill-caption')).toHaveCount(3);
+  // second time: no privacy notice
+  await page.locator('.tool', { hasText: 'כתוביות' }).click();
+  await page.getByRole('button', { name: 'צור מחדש מהדיבור' }).click();
+  await expect(modal).not.toContainText('Google משתמשת בתוכן');
+  await modal.getByRole('button', { name: 'ביטול' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'מחק את כל הכתוביות' }).click();
+  await expect(page.locator('.pill-caption')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

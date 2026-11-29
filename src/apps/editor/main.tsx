@@ -25,7 +25,8 @@ window.addEventListener('pagehide', () => void saveNow());
 
 // Development only (never in the published app): lets automated tests add clips without the file picker.
 if (import.meta.env.DEV) {
-  void import('./actions').then((a) => Object.assign(window, { __addClips: a.addClips }));
+  void Promise.all([import('./actions'), import('../../project/store'), import('../../features/ai/gemini'), import('./state')]).then(([a, s, g, st]) =>
+    Object.assign(window, { __addClips: a.addClips, __dev: { actions: a, store: s, gemini: g, state: st } }));
 }
 
 void boot();

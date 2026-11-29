@@ -100,13 +100,14 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
     ctx.font = `${item.bold ? 700 : 400} ${size}px "${item.font}", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
-    const lines = item.text.split('\n');
+    const maxW = (SAFE.right - SAFE.left) * OUTPUT.width * k;
+    const lines = item.text.split('\n').flatMap((para) => wrap(ctx, para, maxW));
     const lh = size * 1.25;
     const cx = item.x * OUTPUT.width * k;
     const cy = item.y * OUTPUT.height * k + dy * k - ((lines.length - 1) * lh) / 2;
     lines.forEach((ln, i) => {
       const y = cy + i * lh;
+      ctx.direction = /[֐-׿]/.test(ln) ? 'rtl' : 'ltr';
       if (item.background) {
         const w = ctx.measureText(ln).width + size * 0.6;
         ctx.fillStyle = item.background;
@@ -123,6 +124,20 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
     });
     ctx.restore();
   }
+}
+
+/** Breaks a paragraph into lines that fit maxW with the current font. */
+function wrap(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, para: string, maxW: number): string[] {
+  const words = para.split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  const out: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && ctx.measureText(next).width > maxW) { out.push(cur); cur = w; } else cur = next;
+  }
+  out.push(cur);
+  return out;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

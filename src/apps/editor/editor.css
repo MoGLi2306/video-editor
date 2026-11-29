@@ -238,3 +238,19 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
 .check input { width: 22px; height: 22px; accent-color: var(--sun); flex: none; }
 .modal-actions { display: grid; gap: 8px; margin-top: 6px; }
+
+/* ---------- captions ---------- */
+.pill-caption { background: #b07a1c; }
+.busy-inline { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.busy-inline .spinner { border-color: #f3efe633; border-top-color: var(--sun); flex: none; }
+.busy-inline span:nth-child(2) { flex: 1; }
+.cap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cap-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; padding: 4px; border-radius: 10px; }
+.cap-list li.now { background: var(--surface-2); }
+.cap-time { border: 0; background: transparent; color: var(--sun); font: inherit; font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 3.6em; min-height: 40px; cursor: pointer; }
+.cap-text { min-width: 0; font: inherit; font-size: 0.95rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; user-select: text; -webkit-user-select: text; }
+.cap-nudge { display: flex; gap: 2px; }
+.cap-nudge button { width: 34px; height: 40px; border: 0; border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+/* While a tool panel is open the timeline steps aside so the preview is big enough to judge the result. */
+.timeline-hidden { display: none; }
+.stage { max-height: 52dvh; }

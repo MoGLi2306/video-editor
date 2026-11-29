@@ -15,10 +15,12 @@ export interface RenderOptions { withMusic: boolean; onProgress: (p: number, lab
 const SR = 48000;
 const FADE = 0.03; // 30ms fade at every cut
 
-/** Mixes clip sound, music and voiceover into one stereo AudioBuffer. */
-async function mixAudio(p: Project, withMusic: boolean, signal: AbortSignal): Promise<AudioBuffer> {
+export interface MixOptions { withMusic: boolean; signal: AbortSignal; sampleRate?: number; channels?: number }
+
+/** Mixes clip sound, voiceover and (optionally) music into one AudioBuffer covering the whole timeline. */
+export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR, channels = 2 }: MixOptions): Promise<AudioBuffer> {
   const { starts, duration } = layout(p);
-  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * SR)), SR);
+  const ctx = new OfflineAudioContext(channels, Math.max(1, Math.ceil(duration * sampleRate)), sampleRate);
   const place = async (mediaId: string, from: number, to: number, at: number, rate: number, gain: number) => {
     const f = getFile(mediaId);
     if (!f || gain <= 0) return;
@@ -96,7 +98,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
 
   try {
     onProgress(0, 'מכין את השמע…');
-    const mixed = await mixAudio(p, opts.withMusic, signal);
+    const mixed = await mixAudio(p, { withMusic: opts.withMusic, signal });
     await audio.add(mixed);
     audio.close();
 
