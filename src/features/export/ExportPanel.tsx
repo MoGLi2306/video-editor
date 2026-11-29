@@ -6,6 +6,7 @@ import { panel } from '../../apps/editor/state';
 import { player } from '../../apps/editor/preview/player';
 import { Icon } from '../../apps/editor/ui/icons';
 import { ensureFont } from '../text/fonts';
+import { startJob, endJob } from '../../lib/jobs';
 
 type Phase = 'setup' | 'running' | 'done' | 'error';
 
@@ -27,6 +28,7 @@ export function ExportPanel() {
     player.pause();
     await saveNow();
     setPhase('running');
+    startJob('export');
     setProgress(0);
     abort.current = new AbortController();
     try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
@@ -49,6 +51,7 @@ export function ExportPanel() {
     } finally {
       void wake.current?.release();
       wake.current = null;
+      endJob();
     }
   }
 

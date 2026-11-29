@@ -333,3 +333,13 @@ test('storage: backup the project to a file and restore it', async ({ page, brow
   // error report can be copied and never contains a key
   expect(errors).toEqual([]);
 });
+
+test('recovery: an export cut off by closing the app is reported on the next start', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForTimeout(1500); // let the first start finish, so it does not consume the marker
+  await page.evaluate(() => localStorage.setItem('running-job', JSON.stringify({ kind: 'export', at: Date.now() })));
+  await page.reload();
+  await expect(page.locator('.toast')).toContainText('הייצוא נקטע', { timeout: 15_000 });
+  await page.reload();
+  await expect(page.locator('.toast')).toHaveCount(0); // told only once
+});

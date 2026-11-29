@@ -6,7 +6,8 @@ import { loadSaved, saveNow, project } from '../../project/store';
 import { restore } from '../../engine/library';
 import { loadCustomFonts } from '../../features/text/fonts';
 import { player } from './preview/player';
-import { say } from './state';
+import { say, panel } from './state';
+import { interruptedJob } from '../../lib/jobs';
 import { installErrorLog } from '../../lib/log';
 
 installErrorLog();
@@ -19,7 +20,12 @@ async function boot() {
     if (missing.length) say(`${missing.length} קבצים לא נמצאו באחסון. הוסף אותם שוב.`, 5000);
     player.seek(0);
   }
-  try { await navigator.storage?.persist?.(); } catch { /* optional */ }
+  // iOS may have closed the app in the middle of a long job: say so and offer to continue
+  const job = interruptedJob();
+  if (job === 'export') { say('הייצוא נקטע כשהאפליקציה נסגרה. הפרויקט שמור. לחץ "התחל ייצוא" כדי לייצא שוב, והשאר את המסך דולק.', 8000); panel.value = 'export'; }
+  if (job === 'auto-edit') { say('העריכה האוטומטית נקטעה. מה שכבר נותח נשמר, ובהפעלה הבאה היא תמשיך מאותה נקודה.', 8000); panel.value = 'auto-edit'; }
+  // ask the browser to keep our files (may wait for a prompt, so never block on it)
+  void navigator.storage?.persist?.().catch(() => {});
 }
 
 // iOS may kill the app in the background: save whenever it leaves the screen.
@@ -28,11 +34,12 @@ window.addEventListener('pagehide', () => void saveNow());
 
 // Offline support in the published app. A new version waits until the user reopens the app.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const hadOldVersion = !!navigator.serviceWorker.controller; // first install is not an "update"
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
       w?.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) say('יש גרסה חדשה של האפליקציה. היא תיטען בפתיחה הבאה.', 5000);
+        if (w.state === 'installed' && hadOldVersion) say('יש גרסה חדשה של האפליקציה. היא תיטען בפתיחה הבאה.', 5000);
       });
     });
   }).catch((e) => console.warn('service worker', e));

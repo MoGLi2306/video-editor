@@ -13,6 +13,7 @@ import { analyzeLocal } from './analyze-local';
 import { analyzeWithAi, cached, payloadBytes, fingerprint, type ClipAnalysis } from './analyze-ai';
 import { makePlan, makeEdit, STYLES, type Plan, type StyleId, type ClipInfo } from './plan';
 import { applyEdit } from './apply';
+import { startJob, endJob } from '../../lib/jobs';
 
 type Phase = 'setup' | 'working' | 'questions' | 'plan' | 'done' | 'error';
 const LENGTHS = [15, 30, 60, 90].map((s) => ({ id: s, label: `${s} שנ׳` }));
@@ -49,6 +50,7 @@ export function AutoEditPanel() {
     abort.current = new AbortController();
     const signal = abort.current.signal;
     setPhase('working');
+    startJob('auto-edit');
     try {
       // 1) what is already analysed (never send the same clip twice)
       const done = new Map<string, ClipAnalysis>();
@@ -84,7 +86,7 @@ export function AutoEditPanel() {
       const p = await makePlan(infos.current, request, style, length, '', signal, onWait);
       setPlan(p);
       if (p.questions.length) { setAnswers(p.questions.map(() => '')); setPhase('questions'); } else setPhase('plan');
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { endJob(); }
   }
 
   async function answer() {
@@ -96,7 +98,7 @@ export function AutoEditPanel() {
       const qa = plan.questions.map((q, i) => `${q} → ${answers[i] || '(no answer)'}`).join(' | ');
       setPlan(await makePlan(infos.current, request, style, length, qa, abort.current.signal, onWait));
       setPhase('plan');
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { endJob(); }
   }
 
   async function build() {
@@ -111,7 +113,7 @@ export function AutoEditPanel() {
       player.seek(0);
       setResult(`${r.count} קטעים, ${Math.round(r.seconds)} שניות${r.dropped ? ` (${r.dropped} קטעים לא תקינים הושמטו)` : ''}`);
       setPhase('done');
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { endJob(); }
   }
 
   return (
