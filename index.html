@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1822" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="בדיקה" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>בדיקת היתכנות</title>
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <h1>בדיקת היתכנות</h1>
+      <p class="lead">הדף בודק אם הטלפון מסוגל לפענח את קובצי המצלמה ולייצא מהם סרטון ל-TikTok. שום קובץ לא יוצא מהטלפון.</p>
+    </header>
+
+    <section aria-labelledby="h-device">
+      <h2 id="h-device">המכשיר</h2>
+      <ul class="rows" id="env-rows"></ul>
+    </section>
+
+    <section aria-labelledby="h-file">
+      <h2 id="h-file">הקובץ</h2>
+      <fieldset class="source">
+        <legend>מאיפה בחרת את הקובץ?</legend>
+        <label><input type="radio" name="source" value="photos" /> אפליקציית התמונות</label>
+        <label><input type="radio" name="source" value="files" /> אפליקציית הקבצים</label>
+      </fieldset>
+      <label class="btn primary file-btn">
+        בחירת קובץ וידאו
+        <input id="file-input" type="file" accept="video/*,.mp4,.mov" hidden />
+      </label>
+      <ul class="rows" id="file-rows"></ul>
+    </section>
+
+    <section aria-labelledby="h-tests">
+      <h2 id="h-tests">בדיקות</h2>
+      <div class="actions">
+        <button class="btn" id="btn-decode" disabled>בדיקת פענוח (5 שניות)</button>
+        <button class="btn primary" id="btn-export" disabled>ייצוא 60 שניות ל-1080x1920</button>
+        <button class="btn" id="btn-copy" disabled>בדיקת העתקה לאחסון</button>
+      </div>
+      <div class="progress" id="progress" hidden>
+        <div class="bar"><span id="progress-bar"></span></div>
+        <p id="progress-text" aria-live="polite"></p>
+        <p class="hint">השאר את הדף פתוח והמסך דולק עד הסוף.</p>
+        <button class="btn danger" id="btn-cancel">ביטול</button>
+      </div>
+      <ul class="rows" id="test-rows"></ul>
+    </section>
+
+    <section aria-labelledby="h-save" id="save-section" hidden>
+      <h2 id="h-save">שמירה לגלריה</h2>
+      <p class="hint">לחץ "שמירה לגלריה", ובגיליון שנפתח בחר "שמור וידאו". אחר כך פתח את התמונות ובדוק שהסרטון שם.</p>
+      <div class="actions">
+        <button class="btn primary" id="btn-share">שמירה לגלריה</button>
+        <a class="btn" id="btn-download" download="test-export.mp4">הורדה לקבצים</a>
+      </div>
+      <p class="ask">הסרטון הופיע בגלריה?</p>
+      <div class="actions two">
+        <button class="btn" data-gallery="yes">כן, הוא שם</button>
+        <button class="btn" data-gallery="no">לא</button>
+      </div>
+      <p class="ask">הצבעים נראים תקינים (לא דהויים או אפורים)?</p>
+      <div class="actions two">
+        <button class="btn" data-color="yes">כן</button>
+        <button class="btn" data-color="no">לא, נראים דהויים</button>
+      </div>
+      <ul class="rows" id="save-rows"></ul>
+    </section>
+
+    <section aria-labelledby="h-report">
+      <h2 id="h-report">דוח</h2>
+      <label class="field">גרסת iOS (רק אם הדף לא זיהה)
+        <input id="ios-manual" inputmode="decimal" placeholder="לדוגמה 26.1" />
+      </label>
+      <button class="btn primary" id="btn-report">העתק דוח</button>
+      <p id="report-status" aria-live="polite"></p>
+      <textarea id="report-text" readonly rows="8" aria-label="תוכן הדוח"></textarea>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

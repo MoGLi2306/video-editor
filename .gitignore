@@ -1,0 +1,11 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+*.mp4
+*.MP4
+*.mov
+*.MOV
+.claude/settings.local.json

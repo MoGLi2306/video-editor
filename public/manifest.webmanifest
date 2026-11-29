@@ -1,0 +1,11 @@
+{
+  "name": "עורך וידאו - בדיקה",
+  "short_name": "בדיקה",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1822",
+  "theme_color": "#0e1822"
+}
