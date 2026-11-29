@@ -257,3 +257,14 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .dl { display: grid; gap: 8px; }
 .dl .bar { height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
 .dl .bar span { display: block; height: 100%; background: var(--sun); transition: width .3s; }
+
+/* ---------- auto edit ---------- */
+.sheet.tall { max-height: 86dvh; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pick-list .check { align-items: center; min-height: 40px; }
+.pick-list .muted { color: var(--muted); margin-inline-start: auto; font-size: 0.85rem; }
+.sheet .bar { height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
+.sheet .bar span { display: block; height: 100%; background: var(--sun); transition: width .3s; }
+.plan-title { margin: 0; font-size: 1.1rem; }
+.plan-list { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 4px; }
+.plan-list li::marker { color: var(--sun); }

@@ -62,7 +62,7 @@ function snapStart(e: Float32Array, t: number, thr: number): number {
 }
 
 /** Splits a long segment into pieces of at most ~32 characters, sharing its time by length. */
-function splitLong(s: Segment): Segment[] {
+export function splitLong(s: Segment): Segment[] {
   if (s.text.length <= 32) return [s];
   // balanced pieces (by word count), so a lone last word never ends up as a tiny caption
   const words = s.text.split(/\s+/);

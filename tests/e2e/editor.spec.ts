@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(7);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(8);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -197,5 +197,62 @@ test('AI voice: text becomes a voiceover on the timeline', async ({ page, browse
   await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 20_000 });
   expect(sentText).toContain('יום שלישי בפרו');
   expect(sentText).toContain('calmly');
+  expect(errors).toEqual([]);
+});
+
+test('auto edit: analyse, ask, plan, approve, draft with reasons and no mid-sentence cuts', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  const calls: string[] = [];
+  const reply = (obj: unknown) => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] });
+  let mediaId = '';
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    const parts = r.request().postDataJSON().contents[0].parts;
+    const text: string = parts[0].text;
+    if (text.includes('Analyse this ONE clip')) {
+      calls.push('analyse');
+      expect(parts.some((p: any) => p.inline_data?.mime_type === 'image/jpeg')).toBe(true);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: reply({
+        description: 'שקיעה מעל העיר', quality: 8, tags: ['city'],
+        highlights: [{ start: 0.5, end: 2.5, score: 9, reason: 'אור יפה' }],
+        speech: [{ start: 1.0, end: 2.8, text: 'שלום מקוסקו' }], avoid: [] }) });
+    }
+    if (text.includes('short plan')) {
+      calls.push(text.includes('Answers to your earlier questions') ? 'plan2' : 'plan1');
+      const questions = text.includes('Answers to your earlier questions') ? [] : ['להוסיף מוזיקה?'];
+      return r.fulfill({ status: 200, contentType: 'application/json', body: reply({ questions, title: 'יום בקוסקו', opening: 'השקיעה', structure: ['פתיחה', 'סיום'], lengthSec: 15 }) });
+    }
+    calls.push('edit');
+    mediaId = text.match(/id ([a-z0-9]+),/)?.[1] ?? '';
+    // cut that starts mid-sentence (1.5 is inside 1.0-2.8): the app must widen it to the sentence
+    return r.fulfill({ status: 200, contentType: 'application/json', body: reply({ title: 'יום בקוסקו',
+      segments: [{ mediaId, start: 1.5, end: 2.2, reason: 'הברכה' }, { mediaId: 'does-not-exist', start: 0, end: 1, reason: 'x' }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'עריכה אוטומטית' }).click();
+  await page.locator('.sheet textarea').fill('וולוג יומי');
+  await page.getByRole('button', { name: 'נתח והצע תוכנית' }).click();
+  await expect(page.locator('.modal')).toContainText('תמונות קטנות');
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  await expect(page.locator('.sheet')).toContainText('להוסיף מוזיקה?', { timeout: 30_000 });
+  await page.locator('.sheet input.text-field').fill('לא');
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await expect(page.locator('.plan-title')).toHaveText('יום בקוסקו');
+  await page.getByRole('button', { name: 'מאשר, תבנה טיוטה' }).click();
+  await expect(page.locator('.sheet .note.ok')).toContainText('1 קטעים', { timeout: 20_000 });
+  await expect(page.locator('.sheet .note.ok')).toContainText('1 קטעים לא תקינים הושמטו');
+  await expect(page.locator('.plan-list li')).toHaveText(['הברכה']);
+  // the same clip is analysed once even though it was added twice
+  expect(calls.filter((c) => c === 'analyse').length).toBe(1);
+  expect(calls).toEqual(['analyse', 'plan1', 'plan2', 'edit']);
+  const clip = await page.evaluate(() => (window as any).__dev?.store.project.value.clips[0] ?? null);
+  if (clip) { expect(clip.in).toBeCloseTo(1.0, 1); expect(clip.out).toBeGreaterThan(2.8); }
+  // undo brings the original clips back
+  await page.getByRole('button', { name: 'לבטל את הטיוטה' }).click();
+  await expect(page.locator('.clip')).toHaveCount(2);
   expect(errors).toEqual([]);
 });

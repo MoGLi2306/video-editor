@@ -35,6 +35,8 @@ export interface Clip {
   filterAmount: number; // 0..1
   /** Transition played at the cut before this clip. */
   transition: TransitionId;
+  /** Why the auto-edit chose this part (shown to the user). */
+  note?: string;
 }
 
 export interface TextItem {

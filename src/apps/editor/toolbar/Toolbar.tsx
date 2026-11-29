@@ -10,6 +10,7 @@ const open = (p: Panel) => () => { panel.value = panel.value === p ? null : p; }
 function rootTools(): Tool[] {
   return [
     { icon: 'add', label: 'קליפים', run: () => void addClips() },
+    { icon: 'magic', label: 'עריכה אוטומטית', run: open('auto-edit') },
     { icon: 'captions', label: 'כתוביות', run: open('captions') },
     { icon: 'text', label: 'טקסט', run: () => { addText(); panel.value = 'text-edit'; } },
     { icon: 'music', label: 'מוזיקה', run: () => void addMusic() },

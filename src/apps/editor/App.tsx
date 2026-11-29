@@ -16,12 +16,13 @@ import { AiSettingsPanel } from '../../features/ai/AiSettingsPanel';
 import { ConsentDialog } from '../../features/ai/consent';
 import { CaptionsPanel } from '../../features/captions/CaptionsPanel';
 import { VoicePanel } from '../../features/ai/VoicePanel';
+import { AutoEditPanel } from '../../features/autoedit/AutoEditPanel';
 
 const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel,
 } as const;
 
 export function App() {
