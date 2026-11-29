@@ -1,0 +1,31 @@
+import '../../styles/tokens.css';
+import './editor.css';
+import { render } from 'preact';
+import { App } from './App';
+import { loadSaved, saveNow, project } from '../../project/store';
+import { restore } from '../../engine/library';
+import { loadCustomFonts } from '../../features/text/fonts';
+import { player } from './preview/player';
+import { say } from './state';
+
+async function boot() {
+  render(<App />, document.getElementById('app')!);
+  await loadCustomFonts();
+  if (await loadSaved()) {
+    const missing = await restore(project.value.media);
+    if (missing.length) say(`${missing.length} קבצים לא נמצאו באחסון. הוסף אותם שוב.`, 5000);
+    player.seek(0);
+  }
+  try { await navigator.storage?.persist?.(); } catch { /* optional */ }
+}
+
+// iOS may kill the app in the background: save whenever it leaves the screen.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { player.pause(); void saveNow(); } });
+window.addEventListener('pagehide', () => void saveNow());
+
+// Development only (never in the published app): lets automated tests add clips without the file picker.
+if (import.meta.env.DEV) {
+  void import('./actions').then((a) => Object.assign(window, { __addClips: a.addClips }));
+}
+
+void boot();

@@ -1,0 +1,33 @@
+// Original line icons (24x24, stroke). Keep them simple and consistent.
+const P: Record<string, string> = {
+  add: 'M12 5v14M5 12h14',
+  text: 'M5 6h14M12 6v13M9 19h6',
+  music: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+  mic: 'M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3',
+  filter: 'M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18',
+  split: 'M12 3v18M7 8l-4 4 4 4M17 8l4 4-4 4',
+  speed: 'M12 20a8 8 0 1 1 8-8M12 12l4-4',
+  volume: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+  frame: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z',
+  duplicate: 'M8 8h11v11H8zM5 16V5h11',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  style: 'M4 20l6-16 6 16M6.5 14h7M17 4v8',
+  anim: 'M4 12h3l2-6 4 12 2-6h5',
+  undo: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-3',
+  redo: 'M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h3',
+  close: 'M6 6l12 12M18 6L6 18',
+  help: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.5',
+  export: 'M12 4v11M7 9l5-5 5 5M5 20h14',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+};
+
+export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={P[name] ?? ''} />
+    </svg>
+  );
+}

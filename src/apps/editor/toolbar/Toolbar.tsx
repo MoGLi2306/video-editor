@@ -1,0 +1,72 @@
+// Bottom toolbar. Its tools change with what is selected (nothing, a clip, a text or an audio item).
+import { selection, panel, select, type Panel } from '../state';
+import { Icon } from '../ui/icons';
+import { addClips, addMusic, addText, deleteSelected, duplicateSelected, splitAtPlayhead } from '../actions';
+import { change, project } from '../../../project/store';
+
+interface Tool { icon: string; label: string; run: () => void }
+const open = (p: Panel) => () => { panel.value = panel.value === p ? null : p; };
+
+function rootTools(): Tool[] {
+  return [
+    { icon: 'add', label: 'קליפים', run: () => void addClips() },
+    { icon: 'text', label: 'טקסט', run: () => { addText(); panel.value = 'text-edit'; } },
+    { icon: 'music', label: 'מוזיקה', run: () => void addMusic() },
+    { icon: 'mic', label: 'הקלטת קול', run: open('record') },
+    { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
+  ];
+}
+
+function clipTools(): Tool[] {
+  return [
+    { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
+    { icon: 'speed', label: 'מהירות', run: open('speed') },
+    { icon: 'volume', label: 'עוצמה', run: open('volume') },
+    { icon: 'frame', label: 'מסגור', run: open('frame') },
+    { icon: 'filter', label: 'פילטר', run: open('filter') },
+    { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
+    { icon: 'trash', label: 'מחיקה', run: deleteSelected },
+  ];
+}
+
+function textTools(): Tool[] {
+  return [
+    { icon: 'edit', label: 'עריכה', run: open('text-edit') },
+    { icon: 'style', label: 'סגנון', run: open('text-style') },
+    { icon: 'anim', label: 'אנימציה', run: open('text-anim') },
+    { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
+    { icon: 'trash', label: 'מחיקה', run: deleteSelected },
+  ];
+}
+
+function audioTools(): Tool[] {
+  const id = selection.value?.id;
+  const item = project.value.audio.find((a) => a.id === id);
+  return [
+    { icon: 'volume', label: 'עוצמה', run: open('audio-volume') },
+    {
+      icon: 'music', label: item?.start === 0 ? 'התחלה: 0' : 'להתחלה',
+      run: () => change((p) => { const a = p.audio.find((x) => x.id === id); if (a) a.start = 0; }),
+    },
+    { icon: 'trash', label: 'מחיקה', run: deleteSelected },
+  ];
+}
+
+export function Toolbar() {
+  const s = selection.value;
+  const tools = !s ? rootTools() : s.kind === 'clip' ? clipTools() : s.kind === 'text' ? textTools() : audioTools();
+  return (
+    <nav class="toolbar" aria-label="כלים">
+      {s && (
+        <button class="tool back" onClick={() => select(null)} aria-label="סגור בחירה">
+          <Icon name="close" /><span>סגור</span>
+        </button>
+      )}
+      <div class="tools-scroll">
+        {tools.map((t) => (
+          <button key={t.label} class="tool" onClick={t.run}><Icon name={t.icon} /><span>{t.label}</span></button>
+        ))}
+      </div>
+    </nav>
+  );
+}

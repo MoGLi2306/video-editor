@@ -2,146 +2,16 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#10182a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="בדיקה" />
+  <meta name="apple-mobile-web-app-title" content="עורך" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <title>בדיקת הטלפון</title>
+  <title>עורך וידאו</title>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-bad" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 7v6.5M12 17.2v.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-na" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2" fill="currentColor"/></symbol>
-  </svg>
-
-  <div class="shell">
-    <header class="steps" aria-label="התקדמות">
-      <ol id="step-dots">
-        <li data-step="1">קליפ</li>
-        <li data-step="2">בדיקה</li>
-        <li data-step="3">שמירה</li>
-        <li data-step="4">סיכום</li>
-      </ol>
-      <p class="device-chip" id="device-chip" role="status">בודק את הטלפון…</p>
-    </header>
-
-    <main>
-      <!-- Step 1: pick a clip -->
-      <section class="screen" data-screen="1" aria-labelledby="t1">
-        <h1 id="t1">בוא נבדוק אם הטלפון מסוגל לערוך את הסרטונים שלך</h1>
-        <p class="lead">בחר קליפ אחד מהמצלמה, רצוי ארוך מדקה. הקליפ לא יוצא מהטלפון.</p>
-
-        <div class="blocker" id="blocker" hidden></div>
-
-        <div class="choices" id="source-choices">
-          <button class="choice" data-source="photos">
-            <span class="choice-title">מאפליקציית התמונות</span>
-            <span class="choice-hint">בתפריט שייפתח בחר "ספריית תמונות"</span>
-          </button>
-          <button class="choice" data-source="files">
-            <span class="choice-title">מאפליקציית הקבצים</span>
-            <span class="choice-hint">בתפריט שייפתח בחר "בחר קובץ"</span>
-          </button>
-        </div>
-        <input id="file-input" type="file" accept="video/*,.mp4,.mov" hidden />
-
-        <div class="clip" id="clip" hidden>
-          <p class="clip-name" id="clip-name"></p>
-          <p class="clip-facts" id="clip-facts"></p>
-          <div class="verdicts" id="clip-verdict"></div>
-          <button class="link" id="btn-other-clip">בחירת קליפ אחר</button>
-        </div>
-      </section>
-
-      <!-- Step 2: run the test -->
-      <section class="screen" data-screen="2" aria-labelledby="t2" hidden>
-        <h1 id="t2">עכשיו נייצא דקה מהקליפ, כמו סרטון ל-TikTok</h1>
-        <p class="lead">זה לוקח בערך דקה או שתיים. השאר את האפליקציה פתוחה והמסך דולק עד הסוף.</p>
-
-        <div class="meter" id="meter" hidden>
-          <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
-            <circle cx="60" cy="60" r="52" class="ring-track"/>
-            <circle cx="60" cy="60" r="52" class="ring-fill" id="ring-fill"/>
-          </svg>
-          <div class="meter-text">
-            <span class="meter-pct" id="meter-pct">0%</span>
-            <span class="meter-sub" id="meter-sub">מתכונן…</span>
-          </div>
-        </div>
-        <div class="run-result" id="run-result" role="status"></div>
-
-        <details class="extra">
-          <summary>בדיקה נוספת: כמה מהר הטלפון מעתיק קבצים גדולים</summary>
-          <p>מעתיק את כל הקליפ לאחסון של האפליקציה ומוחק את ההעתק בסוף. עוזר לי להחליט איך לשמור פרויקטים.</p>
-          <button class="btn secondary" id="btn-copy">הרץ בדיקת העתקה</button>
-          <p class="run-result" id="copy-result" role="status"></p>
-        </details>
-      </section>
-
-      <!-- Step 3: save -->
-      <section class="screen" data-screen="3" aria-labelledby="t3" hidden>
-        <h1 id="t3">הסרטון מוכן. בוא נשמור אותו בגלריה</h1>
-        <video id="preview" class="preview" playsinline controls muted></video>
-        <ol class="howto">
-          <li>לחץ "שמירה לגלריה" למטה</li>
-          <li>בחלון שנפתח בחר "שמור וידאו"</li>
-          <li>פתח את התמונות ובדוק שהסרטון שם</li>
-        </ol>
-        <a class="link" id="btn-download" download="test-export.mp4">לא עובד? הורדה לאפליקציית הקבצים</a>
-
-        <div class="question" data-q="gallery">
-          <p>הסרטון הופיע בגלריה?</p>
-          <div class="yesno">
-            <button data-answer="yes">כן</button>
-            <button data-answer="no">לא</button>
-          </div>
-        </div>
-        <div class="question" data-q="color">
-          <p>הצבעים נראים כמו בקליפ המקורי?</p>
-          <div class="yesno">
-            <button data-answer="yes">כן</button>
-            <button data-answer="no">לא, דהויים</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Step 4: summary -->
-      <section class="screen" data-screen="4" aria-labelledby="t4" hidden>
-        <div class="stamp" id="stamp">
-          <svg class="stamp-icon" aria-hidden="true"><use href="#i-ok"/></svg>
-        </div>
-        <h1 id="t4" class="center">הטלפון מוכן</h1>
-        <p class="lead center" id="summary-lead"></p>
-        <ul class="summary" id="summary-list"></ul>
-
-        <label class="field" id="ios-field" hidden>לא זיהיתי את גרסת ה-iOS. מה כתוב בהגדרות ← כללי ← אודות?
-          <input id="ios-manual" inputmode="decimal" placeholder="לדוגמה 26.1" />
-        </label>
-
-        <p class="hint center">שלח לי את הדוח בצ'אט, ואגיד לך מה הלאה.</p>
-        <p class="copied" id="report-status" role="status"></p>
-        <textarea id="report-text" readonly rows="6" aria-label="תוכן הדוח" hidden></textarea>
-
-        <details class="tech">
-          <summary>פרטים טכניים</summary>
-          <h2>הטלפון</h2><ul class="rows" id="env-rows"></ul>
-          <h2>הקליפ</h2><ul class="rows" id="file-rows"></ul>
-          <h2>בדיקות</h2><ul class="rows" id="test-rows"></ul>
-          <h2>שמירה</h2><ul class="rows" id="save-rows"></ul>
-        </details>
-        <button class="link center-block" id="btn-restart">לבדוק קליפ נוסף</button>
-      </section>
-    </main>
-
-    <footer class="actionbar">
-      <button class="btn ghost" id="btn-back" hidden>חזרה</button>
-      <button class="btn primary" id="btn-main" disabled>בחר מאיפה הקליפ</button>
-    </footer>
-  </div>
-  <script type="module" src="/src/apps/feasibility/main.ts"></script>
+  <div id="app"></div>
+  <script type="module" src="/src/apps/editor/main.tsx"></script>
 </body>
 </html>

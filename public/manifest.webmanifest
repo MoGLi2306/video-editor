@@ -1,9 +1,9 @@
 {
-  "name": "עורך וידאו - בדיקה",
-  "short_name": "בדיקה",
+  "name": "עורך וידאו",
+  "short_name": "עורך",
   "lang": "he",
   "dir": "rtl",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0e1822",

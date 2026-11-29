@@ -1,0 +1,133 @@
+// Media library: imported files, their copies in app storage (OPFS) and timeline thumbnails.
+import { CanvasSink } from 'mediabunny';
+import { openInput } from './input';
+import { probe } from './probe';
+import type { MediaRef } from '../project/types';
+
+const files = new Map<string, Blob>();
+const urls = new Map<string, string>();
+const thumbs = new Map<string, Promise<string[]>>();
+
+export const THUMB_EVERY = 1; // seconds of source per thumbnail
+const THUMB_H = 96;
+
+async function mediaDir(): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('media', { create: true });
+}
+
+/** Copies a file into app storage in the background. Resolves true when stored. */
+async function store(id: string, file: Blob): Promise<boolean> {
+  try {
+    const dir = await mediaDir();
+    const fh = await dir.getFileHandle(id, { create: true });
+    if (typeof (fh as { createWritable?: unknown }).createWritable !== 'function') return false;
+    const w = await fh.createWritable();
+    await file.stream().pipeTo(w);
+    files.set(id, await fh.getFile());
+    return true;
+  } catch (e) {
+    console.warn('store failed', e);
+    return false;
+  }
+}
+
+export async function importVideo(file: File, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+  const info = await probe(file);
+  if (!info.canDecode) throw new Error(`הטלפון לא יודע לקרוא את הקובץ ${file.name} (${info.codecString ?? info.videoCodec})`);
+  files.set(id, file);
+  void store(id, file).then(onStored);
+  return {
+    id, name: file.name, kind: 'video', duration: info.duration,
+    width: info.displayWidth, height: info.displayHeight, fps: info.fps,
+    hasAudio: !!info.audioCodec, stored: false,
+  };
+}
+
+export async function importAudio(file: Blob, name: string, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+  const input = openInput(file);
+  try {
+    const a = await input.getPrimaryAudioTrack();
+    if (!a) throw new Error(`אין שמע בקובץ ${name}`);
+    const duration = await input.computeDuration();
+    files.set(id, file);
+    void store(id, file).then(onStored);
+    return { id, name, kind: 'audio', duration, width: 0, height: 0, fps: null, hasAudio: true, stored: false };
+  } finally {
+    input.dispose();
+  }
+}
+
+/** Re-opens stored files after the app was closed. Returns ids that are missing. */
+export async function restore(media: Record<string, MediaRef>): Promise<string[]> {
+  const missing: string[] = [];
+  let dir: FileSystemDirectoryHandle | null = null;
+  try { dir = await mediaDir(); } catch { /* no OPFS */ }
+  for (const id of Object.keys(media)) {
+    if (files.has(id)) continue;
+    try {
+      const fh = await dir!.getFileHandle(id);
+      files.set(id, await fh.getFile());
+    } catch {
+      missing.push(id);
+    }
+  }
+  return missing;
+}
+
+export function getFile(id: string): Blob | undefined {
+  return files.get(id);
+}
+
+export function objectUrl(id: string): string | undefined {
+  const f = files.get(id);
+  if (!f) return undefined;
+  let u = urls.get(id);
+  if (!u) { u = URL.createObjectURL(f); urls.set(id, u); }
+  return u;
+}
+
+/** Thumbnails every THUMB_EVERY seconds of the source, as object URLs. Cached per media. */
+export function thumbnails(m: MediaRef): Promise<string[]> {
+  let p = thumbs.get(m.id);
+  if (!p) {
+    p = makeThumbs(m);
+    thumbs.set(m.id, p);
+  }
+  return p;
+}
+
+async function makeThumbs(m: MediaRef): Promise<string[]> {
+  const f = files.get(m.id);
+  if (!f) return [];
+  const input = openInput(f);
+  try {
+    const v = await input.getPrimaryVideoTrack();
+    if (!v) return [];
+    const w = Math.round((THUMB_H * m.width) / Math.max(1, m.height));
+    const sink = new CanvasSink(v, { width: Math.max(16, w), height: THUMB_H, fit: 'cover' });
+    const start = await v.getFirstTimestamp();
+    const times: number[] = [];
+    for (let t = 0; t < m.duration; t += THUMB_EVERY) times.push(start + t);
+    const out: string[] = [];
+    for await (const wc of sink.canvasesAtTimestamps(times)) {
+      if (!wc) { out.push(out[out.length - 1] ?? ''); continue; }
+      const c = wc.canvas;
+      const blob = c instanceof OffscreenCanvas
+        ? await c.convertToBlob({ type: 'image/jpeg', quality: 0.6 })
+        : await new Promise<Blob>((r) => (c as HTMLCanvasElement).toBlob((b) => r(b!), 'image/jpeg', 0.6));
+      out.push(URL.createObjectURL(blob));
+    }
+    return out;
+  } catch (e) {
+    console.warn('thumbnails failed', e);
+    return [];
+  } finally {
+    input.dispose();
+  }
+}
+
+export async function removeStored(id: string): Promise<void> {
+  files.delete(id);
+  try { (await mediaDir()).removeEntry(id); } catch { /* ignore */ }
+}

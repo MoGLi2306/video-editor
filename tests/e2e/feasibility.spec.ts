@@ -23,7 +23,7 @@ const main = (page: Page) => page.locator('#btn-main');
 
 test('opens on step 1 in Hebrew RTL, fits a phone screen', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto('./');
+  await page.goto('./diagnostics.html');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('#step-dots li.current')).toHaveText('קליפ');
   await expect(page.locator('[data-screen="1"] h1')).toBeVisible();
@@ -39,7 +39,7 @@ test('opens on step 1 in Hebrew RTL, fits a phone screen', async ({ page }) => {
 });
 
 test('a browser without video support gets a clear blocker', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./diagnostics.html');
   await waitForDevice(page);
   const hasCodecs = await page.evaluate(async () => {
     if (!('VideoEncoder' in window)) return false;
@@ -55,7 +55,7 @@ test('a browser without video support gets a clear blocker', async ({ page }) =>
 test('full flow: pick, export, save, summary, report', async ({ page, browserName }) => {
   test.skip(!existsSync(`${FIX}/h264-aac.mp4`), 'fixture not generated');
   const errors = trackErrors(page);
-  await page.goto('./');
+  await page.goto('./diagnostics.html');
   await waitForDevice(page);
   test.skip(await page.locator('#blocker').isVisible(), `no video codecs in ${browserName}`);
 
@@ -95,7 +95,7 @@ test('full flow: pick, export, save, summary, report', async ({ page, browserNam
 
 test('a clip the browser cannot read is explained, not crashed on', async ({ page }) => {
   test.skip(!existsSync(`${FIX}/hevc-10bit.mp4`), 'fixture not generated');
-  await page.goto('./');
+  await page.goto('./diagnostics.html');
   await waitForDevice(page);
   test.skip(await page.locator('#blocker').isVisible(), 'no video codecs in this browser');
   const canHevc = await page.evaluate(async () =>

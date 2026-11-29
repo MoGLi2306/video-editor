@@ -1,0 +1,47 @@
+// Editor screen: top bar, preview, timeline, toolbar and the open tool panel.
+import { project, canUndo, canRedo, undo, redo } from '../../project/store';
+import { panel, toast, busy } from './state';
+import { Preview } from './preview/Preview';
+import { Timeline } from './timeline/Timeline';
+import { Toolbar } from './toolbar/Toolbar';
+import { Icon } from './ui/icons';
+import { addClips } from './actions';
+import { SpeedPanel, VolumePanel, FramePanel } from './panels/ClipPanels';
+import { MenuPanel } from './panels/MenuPanel';
+import { FilterPanel, TransitionPanel } from '../../features/effects/EffectPanels';
+import { TextEditPanel, TextStylePanel, TextAnimPanel } from '../../features/text/TextPanels';
+import { AudioVolumePanel, RecordPanel } from '../../features/audio/AudioPanels';
+import { ExportPanel } from '../../features/export/ExportPanel';
+
+const PANELS = {
+  speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
+  'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
+  'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
+} as const;
+
+export function App() {
+  const Open = panel.value ? PANELS[panel.value] : null;
+  const empty = project.value.clips.length === 0;
+  return (
+    <div class="editor">
+      <header class="topbar">
+        <button class="icon-btn" aria-label="תפריט" onClick={() => (panel.value = 'menu')}><Icon name="menu" /></button>
+        <div class="history">
+          <button class="icon-btn" aria-label="בטל" disabled={!canUndo.value} onClick={undo}><Icon name="undo" /></button>
+          <button class="icon-btn" aria-label="בצע שוב" disabled={!canRedo.value} onClick={redo}><Icon name="redo" /></button>
+        </div>
+        <button class="export-btn" disabled={empty} onClick={() => (panel.value = 'export')}>
+          <Icon name="export" size={20} /> ייצוא
+        </button>
+      </header>
+      <Preview />
+      {empty
+        ? <div class="empty"><button class="btn-primary big" onClick={() => void addClips()}><Icon name="add" /> הוספת קליפים</button>
+            <p class="note">בחר קליפים מהתמונות או מהקבצים. הם לא יוצאים מהטלפון.</p></div>
+        : <Timeline onAdd={() => void addClips()} />}
+      {Open ? <Open /> : <Toolbar />}
+      {busy.value && <div class="busy" role="status"><span class="spinner" />{busy.value}</div>}
+      {toast.value && <div class="toast" role="status">{toast.value}</div>}
+    </div>
+  );
+}

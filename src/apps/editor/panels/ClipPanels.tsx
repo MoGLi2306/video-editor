@@ -1,0 +1,68 @@
+// Panels for a selected clip: speed, volume and framing (which part of the picture shows in 9:16).
+import { project, live, change } from '../../../project/store';
+import type { Clip } from '../../../project/types';
+import { selection } from '../state';
+import { Sheet, Slider, Chips } from '../ui/Sheet';
+
+function useClip(): Clip | undefined {
+  const s = selection.value;
+  return s?.kind === 'clip' ? project.value.clips.find((c) => c.id === s.id) : undefined;
+}
+const edit = (id: string, f: (c: Clip) => void) => live((p) => { const c = p.clips.find((x) => x.id === id); if (c) f(c); });
+
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3];
+
+export function SpeedPanel() {
+  const c = useClip();
+  if (!c) return null;
+  const fps = project.value.media[c.mediaId]?.fps ?? 30;
+  const smooth = fps / 30 >= 1 / c.speed - 0.01;
+  return (
+    <Sheet title="מהירות" help="מאט או מאיץ את הקליפ. בהאטה, קליפ שצולם ב-60 או ב-120 פריימים לשנייה יישאר חלק.">
+      <Chips items={SPEEDS.map((s) => ({ id: s, label: `${s}x` }))} value={c.speed}
+        onPick={(s) => change((p) => { p.clips.find((x) => x.id === c.id)!.speed = s; })} />
+      <Slider label="מדויק" value={c.speed} min={0.1} max={4} step={0.05} format={(v) => `${v.toFixed(2)}x`}
+        onInput={(v) => edit(c.id, (x) => (x.speed = v))} />
+      {c.speed < 1 && (
+        <p class="note">{smooth ? `הקליפ צולם ב-${Math.round(fps)} פריימים לשנייה, אז ההאטה תהיה חלקה.` : `הקליפ צולם ב-${Math.round(fps)} פריימים לשנייה. בהאטה כזו התנועה תיראה קצת קופצנית.`}</p>
+      )}
+    </Sheet>
+  );
+}
+
+export function VolumePanel() {
+  const c = useClip();
+  if (!c) return null;
+  return (
+    <Sheet title="עוצמת קול" help="משנה את עוצמת הקול של הקליפ, או משתיק אותו לגמרי.">
+      <Slider label="עוצמה" value={c.volume} min={0} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => edit(c.id, (x) => { x.volume = v; x.muted = false; })} />
+      <button class={`toggle ${c.muted ? 'on' : ''}`} aria-pressed={c.muted}
+        onClick={() => change((p) => { const x = p.clips.find((q) => q.id === c.id)!; x.muted = !x.muted; })}>
+        {c.muted ? 'מושתק. לחץ להחזיר קול' : 'השתק את הקליפ'}
+      </button>
+    </Sheet>
+  );
+}
+
+export function FramePanel() {
+  const c = useClip();
+  if (!c) return null;
+  const m = project.value.media[c.mediaId];
+  const landscape = m && m.width > m.height;
+  return (
+    <Sheet title="מסגור" help="בוחר איזה חלק מהתמונה יופיע במסך של הטלפון (9:16). שימושי במיוחד בקליפ שצולם לרוחב.">
+      <Slider label="ימינה / שמאלה" value={c.frame.x} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => edit(c.id, (x) => (x.frame.x = v))} />
+      {!landscape && <Slider label="למעלה / למטה" value={c.frame.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => edit(c.id, (x) => (x.frame.y = v))} />}
+      <Slider label="זום" value={c.frame.zoom} min={1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}x`}
+        onInput={(v) => edit(c.id, (x) => (x.frame.zoom = v))} />
+      {landscape && c.frame.zoom > 1 && <Slider label="למעלה / למטה" value={c.frame.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => edit(c.id, (x) => (x.frame.y = v))} />}
+      <button class="toggle" onClick={() => change((p) => { p.clips.find((x) => x.id === c.id)!.frame = { x: 0.5, y: 0.5, zoom: 1 }; })}>
+        חזרה למרכז
+      </button>
+    </Sheet>
+  );
+}

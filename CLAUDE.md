@@ -1,61 +1,78 @@
 # CLAUDE.md
 
 ## הפרויקט
-אפליקציית עריכת וידאו PWA ל-iPhone 16 Pro (iOS 26+), ‏Safari, עברית RTL, מצב כהה.
-המפרט המלא: `claude-code-prompt-video-editor.md` על שולחן העבודה של המשתמש (מחוץ ל-repo).
-המשתמש לא מתכנת: לדבר איתו בעברית פשוטה, צעד אחד בכל פעם, ולשאול לפני כל פעולה. לא עוברים שלב בלי אישור שלו.
+עורך וידאו ידני ל-iPhone בהשראת הנוחות של CapCut (PWA, ‏iPhone 16 Pro, ‏iOS 26+, ‏Safari), בעברית RTL ובמצב כהה.
+המפרט המקורי: `claude-code-prompt-video-editor.md` על שולחן העבודה של המשתמש (מחוץ ל-repo).
+המשתמש לא מתכנת: לדבר איתו בעברית פשוטה, צעד אחד בכל פעם, ולשאול לפני כל פעולה. אין להעלות (push) בלי אישור שלו.
 
 ## כללים מחייבים
 - ה-repo ציבורי: אסור להכניס מפתחות, מידע אישי או קובצי וידאו. `.gitignore` חוסם mp4/mov.
-- עלות אפס: בלי שרת, מנוי או API בתשלום.
+- עלות אפס: בלי שרת, מנוי או API בתשלום. אין לקחת נכסים של CapCut.
 - לא לכתוב "עובד" על HEVC, ביצועים או שמירה לגלריה לפני שהמשתמש אישר על הטלפון.
 - בדיווח להפריד בין "נבדק", "לא נבדק" ו"לא ידוע".
 - גרסאות נעולות (save-exact) וישנות לפחות שבועיים בזמן הבחירה.
+- ב-Windows הזה `python` הוא רק קיצור של ה-Store ולא עובד. עורכים קבצים עם כלי העריכה או עם sed.
 
 ## היקף
-עורך מלא בהשראת CapCut. הפירוט נמצא ב-`docs/FEATURES.md`, והוא גובר על המפרט המקורי בכל מה שקשור להיקף.
-המשתמש רוצה בגרסה לטיול: כתוביות ופונטים, אפקטים ומעברים, Voiceover ושמע, עריכה אוטומטית ב-AI, וקריינות בקול AI.
-כתוביות אוטומטיות בשתי דרכים: Gemini כשיש רשת, ומודל על הטלפון כשאין.
+הפירוט ב-`docs/FEATURES.md`. הוא גובר על המפרט המקורי בכל מה שקשור להיקף.
+סדר העבודה: קודם עורך ידני מלא, ואחריו התוספים: כתוביות אוטומטיות (Gemini ועל הטלפון), AI שעורך לבד, קריינות בקול AI וצ'אט.
 
-## מצב
-- **שלב 0 (בדיקת היתכנות):** דף נבנה ונבדק ב-Playwright. מחכה לבדיקה על הטלפון.
-- שלבים 1-5: לא התחילו.
+## מצב (2026-11-29)
+- **עורך ידני, גרסה 1 (נבנה, ועוד לא הועלה):** ייבוא קליפים, ציר זמן עם תמונות ממוזערות, נגינה, פיצול, חיתוך בגרירת קצוות, הזזה בלחיצה ארוכה, זום בצביטה, מהירות, עוצמה, מסגור ל-9:16, פילטרים, מעברים, טקסט (6 פונטים, פונט משלך, סגנון ואנימציה), מוזיקה, הקלטת קול, Undo/Redo, שמירה אוטומטית וייצוא MP4.
+  - **נבדק:** ב-Chromium בגודל טלפון (Playwright, ובחלונית התצוגה). הייצוא יצא H.264 עם AAC, ‏1080x1920, ‏30fps.
+  - **לא נבדק:** כל דבר על ה-iPhone עצמו (HEVC, ‏Safari, ‏ctx.filter על OffscreenCanvas, הקלטה, גיליון שיתוף, ביצועים).
+- **אבחון:** דף הבדיקה של שלב 0 עבר ל-`diagnostics.html`, ויש אליו קישור מהתפריט.
 
 ## מפת קבצים (לקרוא את זה קודם, ולפתוח רק את הקובץ הרלוונטי)
 ```
-index.html                     נקודת הכניסה. כרגע טוען את src/apps/feasibility/main.ts
-public/                        manifest, ובהמשך אייקונים
+index.html                     העורך (טוען את src/apps/editor/main.tsx)
+diagnostics.html               דף האבחון (טוען את src/apps/feasibility/main.ts)
 src/
-  engine/                      עיבוד וידאו ושמע, בלי UI. ה-UI מייבא רק מ-engine/index.ts
-    input.ts                   פתיחת קובץ לקריאה בזרימה
-    probe.ts                   פרטי קליפ: קידוד, עומק צבע, רזולוציה, fps, צבע, שמע
-    decode.ts                  מדידת מהירות פענוח
-    export.ts                  ייצוא MP4 (H.264+AAC), AAC חלופי, ניקוי
-    storage.ts                 OPFS: כתיבה בזרימה ובדיקת העתקה
-  apps/feasibility/            דף שלב 0
-    main.ts                    ניווט בין 4 השלבים, כפתור ראשי, סיכום
-    checks.ts                  בדיקות יכולות המכשיר
-    report.ts                  תוצאות ובניית הדוח
-    feasibility.css            עיצוב הדף
-  styles/tokens.css            צבעים, פונט וסגנון בסיס משותפים לכל המסכים
-tests/e2e/                     Playwright. הקליפים לבדיקה נוצרים ב-global-setup.ts
+  project/                     תוכנית העריכה: מקור האמת היחיד
+    types.ts                   הסכמה (Clip, TextItem, AudioItem, Project), layout/clipAt, validate
+    store.ts                   מצב, change() לשינוי שאפשר לבטל, live()+commit() לסליידרים, undo/redo, שמירה ל-IndexedDB
+  engine/                      עיבוד מדיה בלי UI (Mediabunny ו-WebCodecs)
+    library.ts                 ייבוא קבצים, העתקה ל-OPFS, שחזור אחרי סגירה, תמונות ממוזערות
+    look.ts                    כללי מראה שהתצוגה והייצוא חולקים: פילטרים, מסגור, מעברים, ציור טקסט, פונטים, אזור בטוח של TikTok
+    render.ts                  ייצוא הפרויקט ל-MP4: מיקס שמע (כולל fade של 30ms בחיתוכים) וציור פריים אחרי פריים
+    input.ts / probe.ts / decode.ts / export.ts / storage.ts   קריאה בזרימה, פרטי קליפ, בדיקות, AAC חלופי, OPFS
+  apps/editor/                 מסך העורך (Preact)
+    main.tsx                   הפעלה, שחזור, שמירה כשהאפליקציה עוברת לרקע
+    App.tsx                    פריסת המסך, ומיפוי שם פאנל לרכיב (PANELS)
+    state.ts                   מצב ממשק: בחירה, פאנל פתוח, זום ציר הזמן, הודעות
+    actions.ts                 פעולות: הוספת קליפים, פיצול, מחיקה, שכפול, טקסט, מוזיקה, קריינות
+    editor.css                 כל העיצוב של העורך
+    preview/player.ts          נגן התצוגה: 2 אלמנטים של וידאו לסירוגין, ושמע דרך Web Audio
+    preview/Preview.tsx        במת 9:16, מסגור, פילטר, מעבר, טקסט על canvas, גרירת טקסט
+    timeline/Timeline.tsx      ציר הזמן: סמן קבוע באמצע, גלילה, צביטה, חיתוך, הזזה, פסי טקסט ושמע
+    toolbar/Toolbar.tsx        סרגל הכלים התחתון לפי מה שנבחר
+    panels/ClipPanels.tsx      מהירות, עוצמה, מסגור
+    panels/MenuPanel.tsx       תפריט: פרויקט חדש, אחסון, אבחון
+    ui/Sheet.tsx               גיליון תחתון עם כפתור הסבר (?), Slider, Chips
+    ui/icons.tsx, ui/format.ts אייקונים מקוריים, פורמט זמן
+  features/                    פיצ'ר אחד בכל תיקייה
+    effects/EffectPanels.tsx   פילטר ומעבר
+    text/TextPanels.tsx        עריכה, סגנון ואנימציה של טקסט
+    text/fonts.ts              פונטים מובנים ופונט משלך (נשמר ב-IndexedDB)
+    audio/AudioPanels.tsx      עוצמת מוזיקה וקריינות, הקלטה
+    export/ExportPanel.tsx     מסך הייצוא והשמירה לגלריה
+  apps/feasibility/            דף האבחון (שלב 0)
+  styles/tokens.css            צבעים, פונט ובסיס משותפים
+tests/e2e/                     Playwright: editor.spec.ts, feasibility.spec.ts, global-setup.ts (יוצר קליפים לבדיקה ב-ffmpeg)
 docs/FEATURES.md               היקף הפיצ'רים
 ```
-**מבנה מתוכנן לעורך** (ליצור תיקייה רק כשיש בה קוד):
-- `src/project/`: סכמת "תוכנית העריכה" (JSON), בדיקת תקינות, Undo/Redo ושמירה אוטומטית.
-- `src/apps/editor/`: מסך העורך. בתוכו `timeline/`, `preview/`, `toolbar/` ו-`panels/`.
-- `src/features/<name>/`: פיצ'ר אחד בכל תיקייה (`captions`, `text`, `effects`, `audio`, `ai`). כל אחד מכיל את הלוגיקה ואת הפאנל שלו.
-- `src/ui/`: רכיבי ממשק משותפים (כפתור, גיליון תחתון, הסבר לכלי).
-- `src/lib/`: עזרים כלליים (פורמט זמן, לוג שגיאות).
+**מבנה מתוכנן:** ‏`features/captions/` (כתוביות אוטומטיות), ‏`features/ai/` (עריכה אוטומטית, צ'אט, קול AI), ‏`src/lib/` לעזרים כלליים.
 
-**כללים:** קובץ עד בערך 300 שורות. engine לא נוגע ב-DOM. פיצ'ר לא מייבא מפיצ'ר אחר, רק מ-`engine`, ‏`project`, ‏`ui` או `lib`.
+**כללים:** קובץ עד בערך 300 שורות (חריג: `apps/feasibility/main.ts`, דף זמני). ‏engine לא נוגע ב-DOM. פיצ'ר לא מייבא מפיצ'ר אחר, רק מ-`engine`, ‏`project`, ‏`apps/editor/state`, ‏`apps/editor/ui` ו-`apps/editor/preview/player`.
+**איך מוסיפים כלי:** פאנל חדש בתיקיית הפיצ'ר, שם ב-`Panel` ב-`state.ts`, רישום ב-`PANELS` ב-`App.tsx`, וכפתור ב-`Toolbar.tsx`.
 
 ## טכני
-- Vite 8.3.8, ‏TypeScript 7.0.2, ‏Mediabunny 1.66.0 ‏(MPL-2.0), ‏@mediabunny/aac-encoder 1.66.0 ‏(MPL-2.0, נטען רק אם אין AAC מובנה), ‏Rubik ‏(@fontsource-variable 5.3.0, ‏OFL), ‏Playwright 1.65.1.
+- Vite 8.3.8, ‏TypeScript 7.0.2, ‏Preact 11.2.0, ‏@preact/signals 2.11.4, ‏idb-keyval 6.3.0, ‏Mediabunny 1.66.0 ‏(MPL-2.0), ‏@mediabunny/aac-encoder 1.66.0 (נטען רק אם אין AAC מובנה), פונטים Fontsource 5.3.0 ‏(OFL): Rubik, ‏Heebo, ‏Assistant, ‏Secular One, ‏Suez One, ‏Karantina. ‏Playwright 1.65.1.
 - ייצוא: H.264 ‏1080x1920 ‏30fps + AAC ‏48kHz stereo, נכתב בזרימה ל-OPFS (או לזיכרון אם אין createWritable).
-- `base` ב-Vite הוא `/video-editor/`. פריסה דרך `.github/workflows/deploy.yml` ל-GitHub Pages.
+- `base` ב-Vite הוא `/video-editor/`. ה-build הוא multi-page (‏index ו-diagnostics). פריסה דרך `.github/workflows/deploy.yml`.
+- פיתוח: `npm run dev`. בחלונית התצוגה: שרת "video-editor" (פורט 5190) ב-`../.claude/launch.json`. בזמן פיתוח `window.__addClips(files)` מוסיף קליפים בלי בורר קבצים.
 - בדיקות: `npm test` (הכל) או `npm run typecheck`. הקליפים לבדיקה נוצרים ב-ffmpeg ל-`test-results/fixtures` (לא נכנסים ל-Git).
-- Playwright WebKit על Windows לא כולל קודקים של וידאו. רק Chromium מריץ את הייצוא המלא. זה לא מייצג את ה-iPhone.
+- ב-Playwright, ‏WebKit על Windows לא כולל קודקים של וידאו, ולכן רק Chromium מריץ ייבוא וייצוא. זה לא מייצג את ה-iPhone.
 
 ## ממצאי מחקר (2026-11-29)
 - AudioEncoder ב-Safari ל-iOS: לפי caniuse נתמך מ-26.0.
