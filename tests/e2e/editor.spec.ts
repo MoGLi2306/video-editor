@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(8);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(9);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -254,5 +254,51 @@ test('auto edit: analyse, ask, plan, approve, draft with reasons and no mid-sent
   // undo brings the original clips back
   await page.getByRole('button', { name: 'לבטל את הטיוטה' }).click();
   await expect(page.locator('.clip')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('edit chat: shows what changes, applies only on approval, says no when unsupported', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  const answers = [
+    { understood: true, reply: 'מוחק את הקליפ הראשון ומוסיף פילטר.', operations: [{ op: 'delete_clip', clip: 1 }, { op: 'filter', clip: 2, name: 'warm' }, { op: 'speed', clip: 9, value: 2 }] },
+    { understood: false, reply: 'אין לי אפשרות להוריד מוזיקה מהאינטרנט.', operations: [] },
+  ];
+  let n = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(answers[n++]) }] } }] }) }));
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוריד את הקליפ הראשון');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  // first message asks, and offers not to ask again in this session
+  await expect(page.locator('.modal')).toContainText('לא לשאול שוב');
+  await page.locator('.modal input[type=checkbox]').last().check();
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  const bubble = page.locator('.bubble.ai').last();
+  await expect(bubble).toContainText('קליפ 1 נמחק');
+  await expect(bubble).toContainText('פילטר חם');
+  await expect(bubble).toContainText('אין קליפ מספר 9');
+  // nothing changes before approval
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await expect(page.locator('.clip')).toHaveCount(2);
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוריד את הקליפ הראשון');
+  n = 0;
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0); // remembered for this session
+  await page.locator('.bubble.ai').last().getByRole('button', { name: 'אישור' }).click();
+  await expect(page.locator('.bubble.ai').last()).toContainText('בוצע');
+  // unsupported request: honest answer, no change offered
+  await page.locator('.chat-input input').fill('תוסיף מוזיקה מספוטיפיי');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await expect(page.locator('.bubble.ai').last()).toContainText('אין לי אפשרות');
+  await expect(page.locator('.bubble.ai').last().getByRole('button', { name: 'אישור' })).toHaveCount(0);
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await expect(page.locator('.clip')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

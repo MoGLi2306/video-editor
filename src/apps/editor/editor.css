@@ -268,3 +268,13 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .plan-title { margin: 0; font-size: 1.1rem; }
 .plan-list { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 4px; }
 .plan-list li::marker { color: var(--sun); }
+
+/* ---------- chat ---------- */
+.sheet.chat { display: flex; flex-direction: column; height: 70dvh; }
+.chat-list { flex: 1; overflow-y: auto; display: grid; gap: 10px; align-content: start; padding: 4px 0 10px; }
+.bubble { padding: 10px 12px; border-radius: 14px; max-width: 92%; display: grid; gap: 6px; }
+.bubble p { margin: 0; white-space: pre-line; }
+.bubble.me { background: var(--sun); color: var(--sun-ink); justify-self: start; }
+.bubble.ai { background: var(--surface-2); justify-self: end; }
+.chat-input { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.chat-input .btn-primary { width: auto; min-height: 48px; padding: 0 18px; }
