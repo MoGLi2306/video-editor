@@ -1,10 +1,10 @@
 // UI-only state of the editor screen (not saved in the project).
 import { signal } from '@preact/signals';
 
-export type Selection = { kind: 'clip' | 'text' | 'audio'; id: string } | null;
+export type Selection = { kind: 'clip' | 'text' | 'audio' | 'overlay'; id: string } | null;
 export type Panel =
   | null | 'speed' | 'volume' | 'frame' | 'filter' | 'transition'
-  | 'text-edit' | 'text-style' | 'text-anim' | 'audio-volume' | 'record' | 'export' | 'menu' | 'ai-settings' | 'captions' | 'voice' | 'auto-edit' | 'chat' | 'storage' | 'motion' | 'effect';
+  | 'text-edit' | 'text-style' | 'text-anim' | 'audio-volume' | 'record' | 'export' | 'menu' | 'ai-settings' | 'captions' | 'voice' | 'auto-edit' | 'chat' | 'storage' | 'motion' | 'effect' | 'overlay';
 
 export const selection = signal<Selection>(null);
 export const panel = signal<Panel>(null);

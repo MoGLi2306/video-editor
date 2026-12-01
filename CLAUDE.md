@@ -103,7 +103,7 @@ docs/FEATURES.md               היקף הפיצ'רים
 - ייצוא: H.264 ‏1080x1920 ‏30fps + AAC ‏48kHz stereo, נכתב בזרימה ל-OPFS (או לזיכרון אם אין createWritable).
 - `base` ב-Vite הוא `/video-editor/`. ה-build הוא multi-page (‏index ו-diagnostics). פריסה דרך `.github/workflows/deploy.yml`.
 - פיתוח: `npm run dev`. בחלונית התצוגה: שרת "video-editor" (פורט 5190) ב-`../.claude/launch.json`. בזמן פיתוח `window.__addClips(files)` מוסיף קליפים בלי בורר קבצים.
-- בדיקות: `npm test` (הכל) או `npm run typecheck`. הקליפים לבדיקה נוצרים ב-ffmpeg ל-`test-results/fixtures` (לא נכנסים ל-Git).
+- בדיקות: `npm test` (הכל) או `npm run typecheck`. הקליפים לבדיקה נוצרים ב-ffmpeg ל-`tests/fixtures` (לא נכנסים ל-Git).
 - ב-Playwright, ‏WebKit על Windows לא כולל קודקים של וידאו, ולכן רק Chromium מריץ ייבוא וייצוא. זה לא מייצג את ה-iPhone.
 
 ## ממצאי מחקר (2026-11-29)

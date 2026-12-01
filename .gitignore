@@ -9,3 +9,4 @@ playwright-report/
 *.mov
 *.MOV
 .claude/settings.local.json
+tests/fixtures/

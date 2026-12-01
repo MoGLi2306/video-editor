@@ -2,8 +2,9 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { project, timeline, change } from '../../../project/store';
 import { clipAt, clipLength, OUTPUT } from '../../../project/types';
-import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawTexts, effectMotion, frameAt, sourceRect, transitionAt, SAFE } from '../../../engine/look';
+import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
+import { bitmap, objectUrl } from '../../../engine/library';
 import { selection, select } from '../state';
 import { fmtTime } from '../ui/format';
 
@@ -13,6 +14,8 @@ export function Preview() {
   const b = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const bg = useRef<HTMLCanvasElement>(null);
+  const pip = useRef<HTMLVideoElement>(null);
+  const images = useRef(new Map<string, ImageBitmap | 'loading'>());
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
 
   useEffect(() => {
@@ -78,6 +81,7 @@ export function Preview() {
     g.clearRect(0, 0, W, H);
     if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (at) drawEffectOverlay(g, at.clip.effect, t, W, H);
+    paintLayers(g, t, W, H, k);
     drawTexts(g, p.texts, t, k);
     const sel = selection.value;
     if (sel?.kind === 'text' || drag.current) {
@@ -86,6 +90,40 @@ export function Preview() {
       g.strokeRect(SAFE.left * W, SAFE.top * H, (SAFE.right - SAFE.left) * W, (SAFE.bottom - SAFE.top) * H);
       g.setLineDash([]);
     }
+  }
+
+  /** Picture-in-picture: photos are drawn on the overlay canvas, a video layer uses its own <video>. */
+  function paintLayers(g: CanvasRenderingContext2D, t: number, W: number, H: number, k: number) {
+    const p = project.value;
+    const pv = pip.current!;
+    let videoShown = false;
+    for (const o of p.overlays ?? []) {
+      const m = p.media[o.mediaId];
+      if (!m || t < o.start || t >= o.start + (o.out - o.in)) continue;
+      const rect = overlayRect(o, m.width, m.height, W, H);
+      if (m.kind === 'image') {
+        const got = images.current.get(m.id);
+        if (got && got !== 'loading') drawOverlay(g, (x, y, w, h) => g.drawImage(got, x, y, w, h), rect, o.border, k);
+        else if (!got) {
+          images.current.set(m.id, 'loading');
+          void bitmap(m.id)?.then((b) => { images.current.set(m.id, b); paint(time.value); });
+        }
+      } else if (!videoShown) {
+        videoShown = true;
+        const url = objectUrl(m.id);
+        if (url && pv.dataset.src !== url) { pv.src = url; pv.dataset.src = url; }
+        const want = o.in + (t - o.start);
+        if (Math.abs(pv.currentTime - want) > (playing.value ? 0.3 : 0.05)) pv.currentTime = want;
+        if (playing.value && pv.paused) void pv.play().catch(() => {});
+        if (!playing.value && !pv.paused) pv.pause();
+        Object.assign(pv.style, {
+          left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`,
+          borderRadius: `${rect.r}px`, outline: o.border ? `${Math.max(1, 6 * k)}px solid #fff` : 'none',
+        });
+        pv.hidden = false;
+      }
+    }
+    if (!videoShown && !pv.hidden) { pv.pause(); pv.hidden = true; }
   }
 
   // Drag a visible text to move it.
@@ -128,6 +166,7 @@ export function Preview() {
           <video ref={a} playsInline muted={false} />
           <video ref={b} playsInline muted={false} />
         </div>
+        <video ref={pip} class="stage-pip" playsInline muted hidden />
         <canvas ref={canvas} class="stage-overlay" />
         {empty && <p class="stage-empty">הוסף קליפים כדי להתחיל</p>}
       </div>

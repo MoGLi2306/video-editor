@@ -1,7 +1,7 @@
 // Editing actions used by the toolbar. Each one is a single undoable change.
 import { project, change } from '../../project/store';
 import { clipAt, clipLength, uid, type Clip, type TextItem } from '../../project/types';
-import { importAudio, importVideo } from '../../engine/library';
+import { importAudio, importImage, importVideo } from '../../engine/library';
 import { FONTS } from '../../engine/look';
 import { player, time } from './preview/player';
 import { busy, say, select, selection } from './state';
@@ -84,8 +84,9 @@ export function deleteSelected() {
     if (s.kind === 'clip') p.clips = p.clips.filter((c) => c.id !== s.id);
     if (s.kind === 'text') p.texts = p.texts.filter((t) => t.id !== s.id);
     if (s.kind === 'audio') p.audio = p.audio.filter((a) => a.id !== s.id);
+    if (s.kind === 'overlay') p.overlays = (p.overlays ?? []).filter((o) => o.id !== s.id);
     // forget media nothing uses anymore (the file in storage stays until cleanup)
-    const used = new Set([...p.clips.map((c) => c.mediaId), ...p.audio.map((a) => a.mediaId)]);
+    const used = new Set([...p.clips.map((c) => c.mediaId), ...p.audio.map((a) => a.mediaId), ...(p.overlays ?? []).map((o) => o.mediaId)]);
     for (const id of Object.keys(p.media)) if (!used.has(id)) delete p.media[id];
   });
   select(null);
@@ -140,3 +141,27 @@ export async function addVoiceover(blob: Blob, start: number) {
 }
 
 export { selectedClip };
+
+/** Adds a video or photo as a picture-in-picture layer at the playhead. */
+export async function addLayer() {
+  const [f] = await pickFiles('video/*,image/*,.mp4,.mov,.jpg,.jpeg,.png,.heic', false);
+  if (!f) return;
+  busy.value = 'מוסיף שכבה…';
+  const id = uid();
+  try {
+    const isImage = f.type.startsWith('image/') || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
+    const m = isImage ? await importImage(f, id, markStored(id)) : await importVideo(f, id, markStored(id));
+    const total = project.value.clips.reduce((s, c) => s + clipLength(c), 0);
+    const len = isImage ? 3 : Math.min(m.duration, Math.max(1, total - time.value));
+    const oid = uid();
+    change((p) => {
+      p.media[id] = m;
+      p.overlays = [...(p.overlays ?? []), { id: oid, mediaId: id, start: time.value, in: 0, out: len, x: 0.7, y: 0.3, scale: 0.4, round: true, border: true }];
+    });
+    select({ kind: 'overlay', id: oid });
+    say(isImage ? 'התמונה נוספה כשכבה. אפשר לשנות גודל ומיקום.' : 'הסרטון נוסף כשכבה (בלי קול). אפשר לשנות גודל ומיקום.');
+  } catch (e) {
+    say(e instanceof Error ? e.message : String(e), 5000);
+  }
+  busy.value = null;
+}

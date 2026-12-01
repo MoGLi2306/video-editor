@@ -79,6 +79,11 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
               <Pill key={t.id} kind="text" caption={t.caption} id={t.id} start={t.start} len={t.duration} pps={pps} label={t.text.split('\n')[0] || 'טקסט'} />
             ))}
           </div>
+          {(p.overlays ?? []).length > 0 && <div class="track track-pip">
+            {(p.overlays ?? []).map((o) => (
+              <Pill key={o.id} kind="overlay" id={o.id} start={o.start} len={o.out - o.in} pps={pps} label={`שכבה: ${p.media[o.mediaId]?.name ?? ""}`} />
+            ))}
+          </div>}
           <div class="track track-audio">
             {p.audio.map((a) => (
               <Pill key={a.id} kind="audio" id={a.id} start={a.start} len={a.out - a.in} pps={pps}
@@ -186,7 +191,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   );
 }
 
-function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'audio'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean }) {
+function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'audio' | 'overlay'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean }) {
   const sel = selection.value?.kind === kind && selection.value.id === id;
   const [dx, setDx] = useState(0);
 
@@ -203,7 +208,7 @@ function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'a
       setDx(0);
       const ns = Math.max(0, start + (ev.clientX - x0) / pps);
       if (Math.abs(ns - start) > 0.02) change((p) => {
-        const item = kind === 'text' ? p.texts.find((t) => t.id === id) : p.audio.find((a) => a.id === id);
+        const item = kind === 'text' ? p.texts.find((t) => t.id === id) : kind === 'overlay' ? p.overlays?.find((o) => o.id === id) : p.audio.find((a) => a.id === id);
         if (item) item.start = ns;
       });
     };

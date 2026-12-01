@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
-const FIX = 'test-results/fixtures';
+const FIX = 'tests/fixtures';
 const CLIP = `${FIX}/h264-aac.mp4`;
 
 function trackErrors(page: Page): string[] {
@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(9);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(10);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -342,4 +342,49 @@ test('recovery: an export cut off by closing the app is reported on the next sta
   await expect(page.locator('.toast')).toContainText('הייצוא נקטע', { timeout: 15_000 });
   await page.reload();
   await expect(page.locator('.toast')).toHaveCount(0); // told only once
+});
+
+test('layers, motion, effects and music: added from the toolbar and exported', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP) || !existsSync(`${FIX}/photo.png`), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  // photo layer
+  let chooser = page.waitForEvent('filechooser');
+  await page.locator('.tool', { hasText: 'שכבה' }).click();
+  await (await chooser).setFiles(`${FIX}/photo.png`);
+  await expect(page.locator('.pill-overlay')).toHaveCount(1, { timeout: 20_000 });
+  await page.locator('.tool', { hasText: 'גודל ומיקום' }).click();
+  await page.locator('.toggle', { hasText: 'פינות מעוגלות' }).click();
+  await page.locator('.done').click();
+  await page.locator('.tool.back').click();
+  // motion + effect + ramp on the first clip
+  await page.locator('.clip').first().click();
+  await page.locator('.tool', { hasText: 'תנועה' }).click();
+  await page.locator('.chip', { hasText: 'זום פנימה' }).click();
+  await page.locator('.done').click();
+  await page.locator('.tool', { hasText: 'אפקט' }).click();
+  await page.locator('.chip', { hasText: 'וינייט' }).click();
+  await page.locator('.done').click();
+  await page.locator('.tool', { hasText: 'מהירות' }).click();
+  await page.locator('.chip', { hasText: 'רגע איטי באמצע' }).click();
+  await expect(page.locator('.sheet')).toContainText('הקול של הקליפ מושתק');
+  await page.locator('.done').click();
+  await page.locator('.tool.back').click();
+  // music with ducking on by default
+  if (existsSync(`${FIX}/music.m4a`)) {
+    chooser = page.waitForEvent('filechooser');
+    await page.locator('.tool', { hasText: 'מוזיקה' }).click();
+    await (await chooser).setFiles(`${FIX}/music.m4a`);
+    await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 20_000 });
+    await page.locator('.pill-audio').click();
+    await page.locator('.tool', { hasText: 'עוצמה' }).click();
+    await expect(page.locator('.sheet')).toContainText('המוזיקה נחלשת כשמדברים');
+    await page.locator('.done').click();
+  }
+  await page.locator('.export-btn').click();
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 120_000 });
+  expect(errors).toEqual([]);
 });

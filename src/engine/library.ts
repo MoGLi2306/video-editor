@@ -59,6 +59,29 @@ export async function importAudio(file: Blob, name: string, id: string, onStored
   }
 }
 
+const bitmaps = new Map<string, Promise<ImageBitmap>>();
+
+/** A photo for a picture-in-picture layer. */
+export async function importImage(file: File, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+  const bmp = await createImageBitmap(file);
+  files.set(id, file);
+  bitmaps.set(id, Promise.resolve(bmp));
+  void store(id, file).then(onStored);
+  return { id, name: file.name, kind: 'image', duration: 3600, width: bmp.width, height: bmp.height, fps: null, hasAudio: false, stored: false };
+}
+
+/** Decoded photo (cached). */
+export function bitmap(id: string): Promise<ImageBitmap> | null {
+  let b = bitmaps.get(id);
+  if (!b) {
+    const f = files.get(id);
+    if (!f) return null;
+    b = createImageBitmap(f);
+    bitmaps.set(id, b);
+  }
+  return b;
+}
+
 /** Re-opens stored files after the app was closed. Returns ids that are missing. */
 export async function restore(media: Record<string, MediaRef>): Promise<string[]> {
   const missing: string[] = [];

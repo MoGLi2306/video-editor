@@ -1,7 +1,7 @@
 // Bottom toolbar. Its tools change with what is selected (nothing, a clip, a text or an audio item).
 import { selection, panel, select, type Panel } from '../state';
 import { Icon } from '../ui/icons';
-import { addClips, addMusic, addText, deleteSelected, duplicateSelected, splitAtPlayhead } from '../actions';
+import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, splitAtPlayhead } from '../actions';
 import { change, project } from '../../../project/store';
 
 interface Tool { icon: string; label: string; run: () => void }
@@ -15,6 +15,7 @@ function rootTools(): Tool[] {
     { icon: 'captions', label: 'כתוביות', run: open('captions') },
     { icon: 'text', label: 'טקסט', run: () => { addText(); panel.value = 'text-edit'; } },
     { icon: 'music', label: 'מוזיקה', run: () => void addMusic() },
+    { icon: 'layer', label: 'שכבה', run: () => void addLayer() },
     { icon: 'mic', label: 'הקלטת קול', run: open('record') },
     { icon: 'voice', label: 'קול AI', run: open('voice') },
     { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
@@ -60,7 +61,7 @@ function audioTools(): Tool[] {
 
 export function Toolbar() {
   const s = selection.value;
-  const tools = !s ? rootTools() : s.kind === 'clip' ? clipTools() : s.kind === 'text' ? textTools() : audioTools();
+  const tools = !s ? rootTools() : s.kind === 'clip' ? clipTools() : s.kind === 'text' ? textTools() : s.kind === 'overlay' ? overlayTools() : audioTools();
   return (
     <nav class="toolbar" aria-label="כלים">
       {s && (
@@ -75,4 +76,11 @@ export function Toolbar() {
       </div>
     </nav>
   );
+}
+
+function overlayTools(): Tool[] {
+  return [
+    { icon: 'frame', label: 'גודל ומיקום', run: open('overlay') },
+    { icon: 'trash', label: 'מחיקה', run: deleteSelected },
+  ];
 }

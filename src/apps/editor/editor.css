@@ -279,3 +279,6 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .bubble.ai { background: var(--surface-2); justify-self: end; }
 .chat-input { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .chat-input .btn-primary { width: auto; min-height: 48px; padding: 0 18px; }
+.stage-pip { position: absolute; object-fit: cover; box-shadow: 0 4px 16px rgba(0,0,0,.45); pointer-events: none; }
+.pill-overlay { background: #c2410c; }
+.timeline:has(.track-pip) { height: 208px; }

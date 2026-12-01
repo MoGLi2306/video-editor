@@ -4,10 +4,10 @@ import {
   Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink,
   QUALITY_HIGH, type StreamTargetChunk, type VideoSample,
 } from 'mediabunny';
-import { OUTPUT, clipLength, layout, sourceAt, type Project } from '../project/types';
+import { OUTPUT, clipLength, layout, sourceAt, type Overlay, type Project } from '../project/types';
 import { openInput } from './input';
 import { getFile } from './library';
-import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawTexts, effectMotion, frameAt, sourceRect, transitionAt } from './look';
+import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt } from './look';
 
 let blurCanvas: OffscreenCanvas | null = null;
 import { opfsWritable } from './storage';
@@ -165,6 +165,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
     const cuts = cutsOf(p.clips, starts);
     const total = Math.round(duration * OUTPUT.fps);
     let frame = 0;
+    layers = await openLayers(p, total);
     for (let i = 0; i < p.clips.length; i++) {
       const c = p.clips[i];
       const m = p.media[c.mediaId];
@@ -219,6 +220,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
           }
           g.restore();
           drawEffectOverlay(g, c.effect, t, OUTPUT.width, OUTPUT.height);
+          await drawLayers(g, layers, frame);
           if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, OUTPUT.width, OUTPUT.height); g.globalAlpha = 1; }
           drawTexts(g, p.texts, t, 1);
           await video.add(t, 1 / OUTPUT.fps);
@@ -237,9 +239,59 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
     await output.cancel().catch(() => {});
     if (fh) await fh.writable.abort().catch(() => {});
     throw e;
+  } finally {
+    closeLayers(layers);
+    layers = [];
   }
 
   const blob = fh ? await fh.handle.getFile() : new Blob([buffer!.buffer!], { type: 'video/mp4' });
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   return new File([blob], `video-${stamp}.mp4`, { type: 'video/mp4' });
+}
+
+// ---------- picture-in-picture layers ----------
+interface Layer {
+  o: Overlay; w: number; h: number; f0: number; f1: number;
+  img?: ImageBitmap;
+  input?: ReturnType<typeof openInput>;
+  gen?: AsyncGenerator<VideoSample | null>;
+  cur?: VideoSample | null;
+}
+let layers: Layer[] = [];
+
+/** Opens every layer once; video layers are read frame by frame next to the main video. */
+async function openLayers(p: Project, total: number): Promise<Layer[]> {
+  const out: Layer[] = [];
+  for (const o of p.overlays ?? []) {
+    const m = p.media[o.mediaId], f = getFile(o.mediaId);
+    if (!m || !f) continue;
+    const f0 = Math.max(0, Math.round(o.start * OUTPUT.fps));
+    const f1 = Math.min(total, Math.round((o.start + (o.out - o.in)) * OUTPUT.fps));
+    if (f1 <= f0) continue;
+    if (m.kind === 'image') { out.push({ o, w: m.width, h: m.height, f0, f1, img: await createImageBitmap(f) }); continue; }
+    const input = openInput(f);
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) { input.dispose(); continue; }
+    const first = await track.getFirstTimestamp();
+    const times: number[] = [];
+    for (let fr = f0; fr < f1; fr++) times.push(first + o.in + (fr / OUTPUT.fps - o.start));
+    out.push({ o, w: m.width, h: m.height, f0, f1, input, gen: new VideoSampleSink(track).samplesAtTimestamps(times), cur: null });
+  }
+  return out;
+}
+
+async function drawLayers(g: OffscreenCanvasRenderingContext2D, ls: Layer[], frame: number) {
+  for (const l of ls) {
+    if (frame < l.f0 || frame >= l.f1) continue;
+    const rect = overlayRect(l.o, l.w, l.h, OUTPUT.width, OUTPUT.height);
+    if (l.img) { drawOverlay(g, (x, y, w, h) => g.drawImage(l.img!, x, y, w, h), rect, l.o.border, 1); continue; }
+    const next = (await l.gen!.next()).value ?? null;
+    if (next !== l.cur) { l.cur?.close(); l.cur = next; }
+    const s = l.cur;
+    if (s) drawOverlay(g, (x, y, w, h) => s.draw(g, x, y, w, h), rect, l.o.border, 1);
+  }
+}
+
+function closeLayers(ls: Layer[]) {
+  for (const l of ls) { l.cur?.close(); l.img?.close(); void l.gen?.return(undefined); l.input?.dispose(); }
 }

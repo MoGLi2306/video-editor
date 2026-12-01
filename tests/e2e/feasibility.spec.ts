@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
-const FIX = 'test-results/fixtures';
+const FIX = 'tests/fixtures';
 
 function trackErrors(page: Page): string[] {
   const errors: string[] = [];

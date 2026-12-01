@@ -6,7 +6,7 @@ export const OUTPUT = { width: 1080, height: 1920, fps: 30 } as const;
 export interface MediaRef {
   id: string;
   name: string;
-  kind: 'video' | 'audio';
+  kind: 'video' | 'audio' | 'image';
   duration: number;
   width: number;
   height: number;
@@ -81,6 +81,21 @@ export interface AudioItem {
   fadeOut?: number;
 }
 
+/** A video or photo shown on top of the main video (picture-in-picture). */
+export interface Overlay {
+  id: string;
+  mediaId: string;
+  start: number; // timeline position
+  in: number; // inside the source (photos: 0)
+  out: number;
+  /** Center of the layer (0..1 of the frame) and its width as a share of the frame width. */
+  x: number;
+  y: number;
+  scale: number;
+  round: boolean;
+  border: boolean;
+}
+
 export interface Project {
   version: 1;
   id: string;
@@ -89,6 +104,8 @@ export interface Project {
   clips: Clip[];
   texts: TextItem[];
   audio: AudioItem[];
+  /** Picture-in-picture layers on top of the main video. */
+  overlays?: Overlay[];
   updatedAt: number;
 }
 

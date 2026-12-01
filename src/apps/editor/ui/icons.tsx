@@ -27,6 +27,7 @@ const P: Record<string, string> = {
   chat: 'M4 5h16v11H9l-5 4z',
   motion: 'M4 12h10M10 8l4 4-4 4M17 5v14M20 8v8',
   sparkle: 'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
+  layer: 'M3 5h13v10H3zM10 11h11v8H10z',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {
