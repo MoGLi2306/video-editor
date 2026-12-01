@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 export type Selection = { kind: 'clip' | 'text' | 'audio'; id: string } | null;
 export type Panel =
   | null | 'speed' | 'volume' | 'frame' | 'filter' | 'transition'
-  | 'text-edit' | 'text-style' | 'text-anim' | 'audio-volume' | 'record' | 'export' | 'menu' | 'ai-settings' | 'captions' | 'voice' | 'auto-edit' | 'chat' | 'storage' | 'motion';
+  | 'text-edit' | 'text-style' | 'text-anim' | 'audio-volume' | 'record' | 'export' | 'menu' | 'ai-settings' | 'captions' | 'voice' | 'auto-edit' | 'chat' | 'storage' | 'motion' | 'effect';
 
 export const selection = signal<Selection>(null);
 export const panel = signal<Panel>(null);

@@ -7,7 +7,9 @@ import {
 import { OUTPUT, clipLength, layout, sourceAt, type Project } from '../project/types';
 import { openInput } from './input';
 import { getFile } from './library';
-import { cssFilter, cutsOf, drawTexts, frameAt, sourceRect, transitionAt } from './look';
+import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawTexts, effectMotion, frameAt, sourceRect, transitionAt } from './look';
+
+let blurCanvas: OffscreenCanvas | null = null;
 import { opfsWritable } from './storage';
 import { prepareAac } from './export';
 
@@ -190,16 +192,33 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
           g.fillStyle = '#000';
           g.fillRect(0, 0, OUTPUT.width, OUTPUT.height);
           if (sample) {
-            g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx);
-            if (tr.zoom !== 1) {
+            const fx = effectMotion(c.effect, t - starts[i]);
+            const zoom = tr.zoom * fx.zoom;
+            g.translate(fx.dx, fx.dy);
+            if (zoom !== 1) {
               g.translate(OUTPUT.width / 2, OUTPUT.height / 2);
-              g.scale(tr.zoom, tr.zoom);
+              g.scale(zoom, zoom);
               g.translate(-OUTPUT.width / 2, -OUTPUT.height / 2);
             }
-            sample.draw(g, r.sx, r.sy, r.sw, r.sh, 0, 0, OUTPUT.width, OUTPUT.height);
+            if (c.effect === 'blur-bg') {
+              // blurred copy behind (shrink then enlarge = blur on every browser), whole picture in front
+              const tiny = blurCanvas ??= new OffscreenCanvas(54, 96);
+              const tg = tiny.getContext('2d')!;
+              sample.draw(tg, r.sx, r.sy, r.sw, r.sh, 0, 0, 54, 96);
+              g.filter = cssFilter(c.filter, c.filterAmount, 0);
+              g.imageSmoothingQuality = 'high';
+              g.drawImage(tiny, 0, 0, OUTPUT.width, OUTPUT.height);
+              const box = containRect(m.width, m.height, OUTPUT.width, OUTPUT.height);
+              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx);
+              sample.draw(g, box.x, box.y, box.w, box.h);
+            } else {
+              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx);
+              sample.draw(g, r.sx, r.sy, r.sw, r.sh, 0, 0, OUTPUT.width, OUTPUT.height);
+            }
             prev = sample;
           }
           g.restore();
+          drawEffectOverlay(g, c.effect, t, OUTPUT.width, OUTPUT.height);
           if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, OUTPUT.width, OUTPUT.height); g.globalAlpha = 1; }
           drawTexts(g, p.texts, t, 1);
           await video.add(t, 1 / OUTPUT.fps);

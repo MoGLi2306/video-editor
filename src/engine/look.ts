@@ -1,5 +1,5 @@
 // Visual rules shared by the live preview and the exporter, so both look the same.
-import { OUTPUT, type Clip, type FilterId, type MotionId, type TextItem, type TransitionId } from '../project/types';
+import { OUTPUT, type Clip, type EffectId, type FilterId, type MotionId, type TextItem, type TransitionId } from '../project/types';
 
 // ---------- filters ----------
 type Fn = [name: string, value: number, identity: number, unit: string];
@@ -60,6 +60,61 @@ export function frameAt(c: Clip, u: number): Clip['frame'] {
     case 'ken-burns': return { zoom: c.frame.zoom * (1 + (z - 1) * e), x: clamp01(c.frame.x - 0.25 * s + 0.5 * s * e), y: clamp01(c.frame.y + 0.15 * s - 0.3 * s * e) };
   }
   return c.frame;
+}
+
+// ---------- effects ----------
+export const EFFECT_LIST: { id: EffectId; label: string }[] = [
+  { id: 'none', label: 'ללא' }, { id: 'shake', label: 'רעידה' }, { id: 'punch', label: 'זום-פאנץ׳' },
+  { id: 'vhs', label: 'VHS' }, { id: 'vignette', label: 'וינייט' }, { id: 'blur-bg', label: 'רקע מטושטש' },
+];
+
+/** Deterministic noise in -1..1 (same in preview and export). */
+const noise = (x: number) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+
+/** Movement an effect adds at clip-local time (output pixels at 1080 width, zoom factor). */
+export function effectMotion(effect: EffectId | undefined, local: number): { dx: number; dy: number; zoom: number } {
+  if (effect === 'shake') {
+    const f = Math.floor(local * 30);
+    return { dx: noise(f) * 14, dy: noise(f + 99) * 14, zoom: 1.04 };
+  }
+  if (effect === 'punch') {
+    const k = Math.max(0, 1 - local / 0.35);
+    return { dx: 0, dy: 0, zoom: 1 + 0.18 * k * k };
+  }
+  return { dx: 0, dy: 0, zoom: 1 };
+}
+
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** Overlay effects drawn on top of the picture (canvas of size W×H). */
+export function drawEffectOverlay(g: Ctx2D, effect: EffectId | undefined, t: number, W: number, H: number) {
+  if (effect === 'vignette') {
+    const r = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
+    r.addColorStop(0, 'rgba(0,0,0,0)');
+    r.addColorStop(1, 'rgba(0,0,0,0.6)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, W, H);
+  } else if (effect === 'vhs') {
+    g.save();
+    g.globalAlpha = 0.14;
+    g.fillStyle = '#000';
+    const step = Math.max(2, Math.round(H / 480));
+    for (let y = 0; y < H; y += step * 2) g.fillRect(0, y, W, step);
+    const f = Math.floor(t * 30);
+    g.globalAlpha = 0.08;
+    g.fillStyle = '#ff2d7a';
+    g.fillRect(0, ((noise(f) + 1) / 2) * H, W, H * 0.04);
+    g.globalAlpha = 0.12;
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 40; i++) g.fillRect(((noise(f * 7 + i) + 1) / 2) * W, ((noise(f * 13 + i) + 1) / 2) * H, W / 400 + 1, H / 900 + 1);
+    g.restore();
+  }
+}
+
+/** For "blurred background": where the whole (uncropped) picture goes inside the 9:16 frame. */
+export function containRect(srcW: number, srcH: number, W: number, H: number) {
+  const s = Math.min(W / srcW, H / srcH);
+  return { x: (W - srcW * s) / 2, y: (H - srcH * s) / 2, w: srcW * s, h: srcH * s };
 }
 
 // ---------- transitions ----------

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { project, timeline, change } from '../../../project/store';
 import { clipAt, clipLength, OUTPUT } from '../../../project/types';
-import { cssFilter, cutsOf, drawTexts, frameAt, sourceRect, transitionAt, SAFE } from '../../../engine/look';
+import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawTexts, effectMotion, frameAt, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
 import { selection, select } from '../state';
 import { fmtTime } from '../ui/format';
@@ -12,6 +12,7 @@ export function Preview() {
   const a = useRef<HTMLVideoElement>(null);
   const b = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const bg = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
 
   useEffect(() => {
@@ -19,7 +20,13 @@ export function Preview() {
     player.onFrame = (t) => paint(t);
     const ro = new ResizeObserver(() => paint(time.value));
     ro.observe(stage.current!);
-    return () => ro.disconnect();
+    // when paused, repaint once the video actually has the frame (needed for the blurred background)
+    const repaint = () => { if (!playing.value) paint(time.value); };
+    for (const v of [a.current!, b.current!]) { v.addEventListener('seeked', repaint); v.addEventListener('loadeddata', repaint); }
+    return () => {
+      ro.disconnect();
+      for (const v of [a.current, b.current]) { v?.removeEventListener('seeked', repaint); v?.removeEventListener('loadeddata', repaint); }
+    };
   }, []);
 
   // repaint when the project changes (e.g. a filter was picked)
@@ -37,17 +44,32 @@ export function Preview() {
     if (at) {
       const m = p.media[at.clip.mediaId];
       const v = player.video;
+      const b = bg.current!;
       if (m) {
         const r = sourceRect(m.width, m.height, frameAt(at.clip, at.local / Math.max(0.001, clipLength(at.clip))));
-        const s = W / r.sw;
-        Object.assign(v.style, {
-          visibility: 'visible',
-          width: `${m.width * s}px`, height: `${m.height * s}px`,
-          transform: `translate(${-r.sx * s}px, ${-r.sy * s}px)`,
-          filter: cssFilter(at.clip.filter, at.clip.filterAmount, tr.blurPx * k),
-        });
+        const filter = cssFilter(at.clip.filter, at.clip.filterAmount, tr.blurPx * k);
+        if (at.clip.effect === 'blur-bg') {
+          // whole picture in front, a blurred enlarged copy behind (same shrink-and-enlarge trick as the export)
+          const box = containRect(m.width, m.height, W, H);
+          Object.assign(v.style, { visibility: 'visible', width: `${box.w}px`, height: `${box.h}px`, transform: `translate(${box.x}px, ${box.y}px)`, filter });
+          if (v.readyState >= 2) { try { b.getContext('2d')!.drawImage(v, r.sx, r.sy, r.sw, r.sh, 0, 0, b.width, b.height); } catch { /* not ready */ } }
+          b.style.filter = `${filter === 'none' ? '' : filter} blur(${Math.round(4 * (W / 375) + 2)}px)`;
+          b.hidden = false;
+        } else {
+          const s = W / r.sw;
+          Object.assign(v.style, {
+            visibility: 'visible',
+            width: `${m.width * s}px`, height: `${m.height * s}px`,
+            transform: `translate(${-r.sx * s}px, ${-r.sy * s}px)`,
+            filter,
+          });
+          b.hidden = true;
+        }
       }
-      st.style.setProperty('--zoom', String(tr.zoom));
+      const fx = effectMotion(at.clip.effect, at.local);
+      st.style.setProperty('--zoom', String(tr.zoom * fx.zoom));
+      st.style.setProperty('--dx', `${fx.dx * k}px`);
+      st.style.setProperty('--dy', `${fx.dy * k}px`);
     }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -55,6 +77,7 @@ export function Preview() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    if (at) drawEffectOverlay(g, at.clip.effect, t, W, H);
     drawTexts(g, p.texts, t, k);
     const sel = selection.value;
     if (sel?.kind === 'text' || drag.current) {
@@ -101,6 +124,7 @@ export function Preview() {
     <section class="preview">
       <div class="stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
         <div class="stage-zoom">
+          <canvas ref={bg} class="stage-bg" width={54} height={96} hidden />
           <video ref={a} playsInline muted={false} />
           <video ref={b} playsInline muted={false} />
         </div>

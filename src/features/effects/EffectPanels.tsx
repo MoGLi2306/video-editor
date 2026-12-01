@@ -1,7 +1,7 @@
 // Filter panel (one clip, or every clip when nothing is selected) and the transition panel.
 import { project, live, change } from '../../project/store';
-import type { FilterId } from '../../project/types';
-import { FILTER_LIST, TRANSITION_LIST } from '../../engine/look';
+import type { EffectId, FilterId } from '../../project/types';
+import { EFFECT_LIST, FILTER_LIST, TRANSITION_LIST } from '../../engine/look';
 import { selection, transitionTarget } from '../../apps/editor/state';
 import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
 
@@ -20,6 +20,20 @@ export function FilterPanel() {
         <Slider label="עוצמה" value={c.filterAmount} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`}
           onInput={(v) => live((p) => { for (const x of targets(p)) x.filterAmount = v; })} />
       )}
+    </Sheet>
+  );
+}
+
+export function ClipEffectPanel() {
+  const s = selection.value;
+  const c = s?.kind === 'clip' ? project.value.clips.find((x) => x.id === s.id) : undefined;
+  if (!c) return null;
+  const m = project.value.media[c.mediaId];
+  return (
+    <Sheet title="אפקט" help="אפקט על כל הקליפ: רעידה, זום-פאנץ' בתחילתו, מראה VHS, וינייט (פינות כהות), או רקע מטושטש שמראה צילום לרוחב בשלמותו.">
+      <Chips<EffectId> items={EFFECT_LIST} value={c.effect ?? 'none'} onPick={(e) => change((p) => { p.clips.find((x) => x.id === c.id)!.effect = e; })} />
+      {c.effect === 'blur-bg' && m && m.width <= m.height && <p class="note">רקע מטושטש מתאים בעיקר לקליפים שצולמו לרוחב.</p>}
+      <button class="toggle" onClick={() => change((p) => { for (const x of p.clips) x.effect = c.effect; })}>אותו אפקט בכל הקליפים</button>
     </Sheet>
   );
 }

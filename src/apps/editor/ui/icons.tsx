@@ -26,6 +26,7 @@ const P: Record<string, string> = {
   magic: 'M4 20L14 10M15 4v3M19 8h3M13.5 6.5l2 2M18 3l1 1M20 13l1 1',
   chat: 'M4 5h16v11H9l-5 4z',
   motion: 'M4 12h10M10 8l4 4-4 4M17 5v14M20 8v8',
+  sparkle: 'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {
