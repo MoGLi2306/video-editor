@@ -1,8 +1,8 @@
 // 9:16 preview stage: the playing video, framing, filter, transitions and a canvas with the texts.
 import { useEffect, useRef } from 'preact/hooks';
 import { project, timeline, change } from '../../../project/store';
-import { clipAt, OUTPUT } from '../../../project/types';
-import { cssFilter, cutsOf, drawTexts, sourceRect, transitionAt, SAFE } from '../../../engine/look';
+import { clipAt, clipLength, OUTPUT } from '../../../project/types';
+import { cssFilter, cutsOf, drawTexts, frameAt, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
 import { selection, select } from '../state';
 import { fmtTime } from '../ui/format';
@@ -38,7 +38,7 @@ export function Preview() {
       const m = p.media[at.clip.mediaId];
       const v = player.video;
       if (m) {
-        const r = sourceRect(m.width, m.height, at.clip.frame);
+        const r = sourceRect(m.width, m.height, frameAt(at.clip, at.local / Math.max(0.001, clipLength(at.clip))));
         const s = W / r.sw;
         Object.assign(v.style, {
           visibility: 'visible',

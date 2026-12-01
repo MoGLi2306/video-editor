@@ -1,6 +1,7 @@
 // Panels for a selected clip: speed, volume and framing (which part of the picture shows in 9:16).
 import { project, live, change } from '../../../project/store';
-import type { Clip } from '../../../project/types';
+import type { Clip, MotionId, RampId } from '../../../project/types';
+import { MOTION_LIST } from '../../../engine/look';
 import { selection } from '../state';
 import { Sheet, Slider, Chips } from '../ui/Sheet';
 
@@ -25,6 +26,29 @@ export function SpeedPanel() {
         onInput={(v) => edit(c.id, (x) => (x.speed = v))} />
       {c.speed < 1 && (
         <p class="note">{smooth ? `הקליפ צולם ב-${Math.round(fps)} פריימים לשנייה, אז ההאטה תהיה חלקה.` : `הקליפ צולם ב-${Math.round(fps)} פריימים לשנייה. בהאטה כזו התנועה תיראה קצת קופצנית.`}</p>
+      )}
+      <p class="field-label">שינוי מהירות הדרגתי</p>
+      <Chips items={RAMPS} value={c.ramp ?? 'none'} onPick={(r) => change((p) => { p.clips.find((x) => x.id === c.id)!.ramp = r; })} />
+      {c.ramp && c.ramp !== 'none' && <p class="note">בשינוי מהירות הדרגתי הקול של הקליפ מושתק, כי הוא לא יכול לעקוב אחרי העקומה. אפשר להוסיף מוזיקה או קריינות.</p>}
+    </Sheet>
+  );
+}
+
+const RAMPS: { id: RampId; label: string }[] = [
+  { id: 'none', label: 'ללא' }, { id: 'montage', label: 'מהיר-איטי-מהיר' }, { id: 'hero', label: 'רגע איטי באמצע' },
+  { id: 'bullet', label: 'מהיר ואז איטי' }, { id: 'flash-in', label: 'איטי ואז מהיר' },
+];
+
+export function MotionPanel() {
+  const c = useClip();
+  if (!c) return null;
+  return (
+    <Sheet title="תנועה" help="תנועת מצלמה איטית לאורך הקליפ: זום או הזזה. מוסיף חיים לצילומי נוף ולקליפים סטטיים.">
+      <Chips<MotionId> items={MOTION_LIST} value={c.motion ?? 'none'}
+        onPick={(m) => change((p) => { const x = p.clips.find((q) => q.id === c.id)!; x.motion = m; x.motionStrength ??= 0.5; })} />
+      {c.motion && c.motion !== 'none' && (
+        <Slider label="עוצמה" value={c.motionStrength ?? 0.5} min={0.1} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`}
+          onInput={(v) => edit(c.id, (x) => (x.motionStrength = v))} />
       )}
     </Sheet>
   );

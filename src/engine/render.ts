@@ -4,10 +4,10 @@ import {
   Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink,
   QUALITY_HIGH, type StreamTargetChunk, type VideoSample,
 } from 'mediabunny';
-import { OUTPUT, clipLength, layout, type Project } from '../project/types';
+import { OUTPUT, clipLength, layout, sourceAt, type Project } from '../project/types';
 import { openInput } from './input';
 import { getFile } from './library';
-import { cssFilter, cutsOf, drawTexts, sourceRect, transitionAt } from './look';
+import { cssFilter, cutsOf, drawTexts, frameAt, sourceRect, transitionAt } from './look';
 import { opfsWritable } from './storage';
 import { prepareAac } from './export';
 
@@ -20,8 +20,8 @@ export interface MixOptions { withMusic: boolean; signal: AbortSignal; sampleRat
 /** Mixes clip sound, voiceover and (optionally) music into one AudioBuffer covering the whole timeline. */
 export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR, channels = 2 }: MixOptions): Promise<AudioBuffer> {
   const { starts, duration } = layout(p);
-  const ctx = new OfflineAudioContext(channels, Math.max(1, Math.ceil(duration * sampleRate)), sampleRate);
-  const place = async (mediaId: string, from: number, to: number, at: number, rate: number, gain: number) => {
+  const frames = Math.max(1, Math.ceil(duration * sampleRate));
+  const place = async (ctx: OfflineAudioContext, dest: AudioNode, mediaId: string, from: number, to: number, at: number, rate: number, gain: number) => {
     const f = getFile(mediaId);
     if (!f || gain <= 0) return;
     const input = openInput(f);
@@ -40,25 +40,83 @@ export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR,
         const len = Math.min(buffer.duration - offset, to - (timestamp + offset));
         if (len <= 0) continue;
         g.gain.value = gain;
-        src.connect(g).connect(ctx.destination);
+        src.connect(g).connect(dest);
         src.start(when, offset, len);
       }
     } finally {
       input.dispose();
     }
   };
+
+  // pass 1: the clips' own sound, with 30ms fades at every cut
+  const c1 = new OfflineAudioContext(channels, frames, sampleRate);
   for (let i = 0; i < p.clips.length; i++) {
     const c = p.clips[i];
-    if (c.muted || !p.media[c.mediaId]?.hasAudio) continue;
-    await place(c.mediaId, c.in, c.out, starts[i], c.speed, c.volume);
+    if (c.muted || !p.media[c.mediaId]?.hasAudio || (c.ramp && c.ramp !== 'none')) continue; // ramped clips are silent (sound can't follow the curve)
+    await place(c1, c1.destination, c.mediaId, c.in, c.out, starts[i], c.speed, c.volume);
   }
-  for (const a of p.audio) {
-    if (a.kind === 'music' && !withMusic) continue;
-    await place(a.mediaId, a.in, a.out, a.start, 1, a.volume);
+  const clipMix = await c1.startRendering();
+  applyCutFades(clipMix, starts.slice(1));
+
+  const voices = p.audio.filter((a) => a.kind === 'voiceover');
+  const music = withMusic ? p.audio.filter((a) => a.kind === 'music') : [];
+  if (!voices.length && !music.length) return clipMix;
+
+  // pass 2 (only with music to duck): where is someone speaking? clip sound + narration, quick and mono
+  let speech: Float32Array | null = null;
+  if (music.some((m) => m.duck !== false)) {
+    const RATE = 8000;
+    const c2 = new OfflineAudioContext(1, Math.max(1, Math.ceil(duration * RATE)), RATE);
+    const s = c2.createBufferSource(); s.buffer = clipMix; s.connect(c2.destination); s.start(0);
+    for (const v of voices) await place(c2, c2.destination, v.mediaId, v.in, v.out, v.start, 1, v.volume);
+    speech = speechLevel(await c2.startRendering());
   }
-  const out = await ctx.startRendering();
-  applyCutFades(out, starts.slice(1));
-  return out;
+
+  // pass 3: everything together, music quieter while someone talks
+  const c3 = new OfflineAudioContext(channels, frames, sampleRate);
+  const base = c3.createBufferSource(); base.buffer = clipMix; base.connect(c3.destination); base.start(0);
+  for (const v of voices) await place(c3, c3.destination, v.mediaId, v.in, v.out, v.start, 1, v.volume);
+  for (const m of music) {
+    const bus = c3.createGain();
+    bus.connect(c3.destination);
+    automateMusic(bus.gain, m, speech);
+    await place(c3, bus, m.mediaId, m.in, m.out, m.start, 1, 1);
+  }
+  return c3.startRendering();
+}
+
+const STEP = 0.1; // seconds per level step
+
+/** 1 where someone speaks, 0 where quiet, one value every 100ms, with a little hold so it doesn't flutter. */
+function speechLevel(buf: AudioBuffer): Float32Array {
+  const d = buf.getChannelData(0);
+  const n = Math.ceil(buf.duration / STEP), step = Math.round(buf.sampleRate * STEP);
+  const rms = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    const end = Math.min(d.length, (i + 1) * step);
+    for (let k = i * step; k < end; k++) s += d[k] * d[k];
+    rms[i] = Math.sqrt(s / Math.max(1, end - i * step));
+  }
+  const peak = rms.reduce((a, b) => Math.max(a, b), 0);
+  const thr = Math.max(0.01, peak * 0.15);
+  const on = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (rms[i] > thr) for (let k = Math.max(0, i - 2); k < Math.min(n, i + 5); k++) on[k] = 1; // 0.2s before, 0.5s after
+  return on;
+}
+
+/** Music volume over time: fade in, fade out, and duck to 30% while speech is on. */
+function automateMusic(g: AudioParam, m: Project['audio'][number], speech: Float32Array | null) {
+  const len = m.out - m.in;
+  const fin = Math.min(m.fadeIn ?? 1, len / 2), fout = Math.min(m.fadeOut ?? 1.5, len / 2);
+  const duck = m.duck !== false && speech ? speech : null;
+  g.setValueAtTime(0, 0);
+  // a point every 100ms: with gaps, the ramp would slide slowly towards the next change
+  for (let t = 0; t <= len + 1e-6; t += STEP) {
+    const fade = Math.min(1, fin > 0 ? t / fin : 1, fout > 0 ? (len - t) / fout : 1);
+    const k = duck ? duck[Math.floor((m.start + t) / STEP)] ?? 0 : 0;
+    g.linearRampToValueAtTime(Math.max(0, m.volume * fade * (1 - 0.7 * k)), m.start + t);
+  }
 }
 
 /** 30ms fade-out/fade-in around each cut, applied to the mixed buffer. */
@@ -118,8 +176,8 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
         const first = await track.getFirstTimestamp();
         const end = Math.round((starts[i] + clipLength(c)) * OUTPUT.fps);
         const times: number[] = [];
-        for (let fr = frame; fr < end; fr++) times.push(first + c.in + (fr / OUTPUT.fps - starts[i]) * c.speed);
-        const r = sourceRect(m.width, m.height, c.frame);
+        for (let fr = frame; fr < end; fr++) times.push(first + sourceAt(c, fr / OUTPUT.fps - starts[i]));
+        const len = Math.max(0.001, clipLength(c));
         // In slow motion the same source frame can come back twice, so close a frame only when a new one arrives.
         let prev: VideoSample | null = null;
         for await (const sample of sink.samplesAtTimestamps(times)) {
@@ -127,6 +185,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
           if (signal.aborted) throw new DOMException('canceled', 'AbortError');
           const t = frame / OUTPUT.fps;
           const tr = transitionAt(t, cuts);
+          const r = sourceRect(m.width, m.height, frameAt(c, (t - starts[i]) / len));
           g.save();
           g.fillStyle = '#000';
           g.fillRect(0, 0, OUTPUT.width, OUTPUT.height);

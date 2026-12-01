@@ -27,6 +27,7 @@ function clipTools(): Tool[] {
     { icon: 'speed', label: 'מהירות', run: open('speed') },
     { icon: 'volume', label: 'עוצמה', run: open('volume') },
     { icon: 'frame', label: 'מסגור', run: open('frame') },
+    { icon: 'motion', label: 'תנועה', run: open('motion') },
     { icon: 'filter', label: 'פילטר', run: open('filter') },
     { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
     { icon: 'trash', label: 'מחיקה', run: deleteSelected },

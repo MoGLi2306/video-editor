@@ -1,5 +1,5 @@
 // Visual rules shared by the live preview and the exporter, so both look the same.
-import { OUTPUT, type Clip, type FilterId, type TextItem, type TransitionId } from '../project/types';
+import { OUTPUT, type Clip, type FilterId, type MotionId, type TextItem, type TransitionId } from '../project/types';
 
 // ---------- filters ----------
 type Fn = [name: string, value: number, identity: number, unit: string];
@@ -36,6 +36,30 @@ export function sourceRect(srcW: number, srcH: number, frame: Clip['frame']): Re
   const sw = OUTPUT.width / scale;
   const sh = OUTPUT.height / scale;
   return { sx: (srcW - sw) * frame.x, sy: (srcH - sh) * frame.y, sw, sh };
+}
+
+// ---------- motion (slow camera moves) ----------
+export const MOTION_LIST: { id: MotionId; label: string }[] = [
+  { id: 'none', label: 'ללא' }, { id: 'zoom-in', label: 'זום פנימה' }, { id: 'zoom-out', label: 'זום החוצה' },
+  { id: 'pan-left', label: 'תנועה שמאלה' }, { id: 'pan-right', label: 'תנועה ימינה' }, { id: 'ken-burns', label: 'זום ותנועה' },
+];
+
+/** The clip's framing at progress u (0..1 of the clip), with its motion applied. */
+export function frameAt(c: Clip, u: number): Clip['frame'] {
+  const m = c.motion ?? 'none';
+  if (m === 'none') return c.frame;
+  const s = c.motionStrength ?? 0.5;
+  const e = u * u * (3 - 2 * u); // ease in-out
+  const z = 1 + 0.35 * s;
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  switch (m) {
+    case 'zoom-in': return { ...c.frame, zoom: c.frame.zoom * (1 + (z - 1) * e) };
+    case 'zoom-out': return { ...c.frame, zoom: c.frame.zoom * (z - (z - 1) * e) };
+    case 'pan-left': return { ...c.frame, zoom: c.frame.zoom * Math.max(1.12, z), x: clamp01(c.frame.x + 0.4 * s - 0.8 * s * e) };
+    case 'pan-right': return { ...c.frame, zoom: c.frame.zoom * Math.max(1.12, z), x: clamp01(c.frame.x - 0.4 * s + 0.8 * s * e) };
+    case 'ken-burns': return { zoom: c.frame.zoom * (1 + (z - 1) * e), x: clamp01(c.frame.x - 0.25 * s + 0.5 * s * e), y: clamp01(c.frame.y + 0.15 * s - 0.3 * s * e) };
+  }
+  return c.frame;
 }
 
 // ---------- transitions ----------

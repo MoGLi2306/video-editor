@@ -6,7 +6,7 @@ import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './toolbar/Toolbar';
 import { Icon } from './ui/icons';
 import { addClips } from './actions';
-import { SpeedPanel, VolumePanel, FramePanel } from './panels/ClipPanels';
+import { SpeedPanel, VolumePanel, FramePanel, MotionPanel } from './panels/ClipPanels';
 import { MenuPanel } from './panels/MenuPanel';
 import { FilterPanel, TransitionPanel } from '../../features/effects/EffectPanels';
 import { TextEditPanel, TextStylePanel, TextAnimPanel } from '../../features/text/TextPanels';
@@ -24,7 +24,7 @@ const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel, motion: MotionPanel,
 } as const;
 
 export function App() {

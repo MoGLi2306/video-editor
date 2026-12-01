@@ -47,8 +47,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 // Development only (never in the published app): lets automated tests add clips without the file picker.
 if (import.meta.env.DEV) {
-  void Promise.all([import('./actions'), import('../../project/store'), import('../../features/ai/gemini'), import('./state')]).then(([a, s, g, st]) =>
-    Object.assign(window, { __addClips: a.addClips, __dev: { actions: a, store: s, gemini: g, state: st } }));
+  void Promise.all([import('./actions'), import('../../project/store'), import('../../features/ai/gemini'), import('./state'), import('../../engine/render'), import('../../engine/library')])
+    .then(([a, s, g, st, r, lib]) =>
+      Object.assign(window, { __addClips: a.addClips, __dev: { actions: a, store: s, gemini: g, state: st, render: r, library: lib } }));
 }
 
 void boot();

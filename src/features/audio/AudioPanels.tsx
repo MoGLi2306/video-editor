@@ -1,6 +1,6 @@
 // Music/voiceover volume, and recording a voiceover from the microphone at the playhead.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { project, live } from '../../project/store';
+import { project, live, change } from '../../project/store';
 import { selection, panel, say } from '../../apps/editor/state';
 import { Sheet, Slider } from '../../apps/editor/ui/Sheet';
 import { player, time } from '../../apps/editor/preview/player';
@@ -12,9 +12,19 @@ export function AudioVolumePanel() {
   const a = s?.kind === 'audio' ? project.value.audio.find((x) => x.id === s.id) : undefined;
   if (!a) return null;
   return (
-    <Sheet title="עוצמה" help="עוצמת המוזיקה או הקריינות ביחס לקול של הקליפים.">
+    <Sheet title="עוצמה" help="עוצמת המוזיקה או הקריינות ביחס לקול של הקליפים. במוזיקה: הנמכה אוטומטית כשמדברים, והתחלה וסיום רכים.">
       <Slider label="עוצמה" value={a.volume} min={0} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`}
         onInput={(v) => live((p) => { const x = p.audio.find((q) => q.id === a.id); if (x) x.volume = v; })} />
+      {a.kind === 'music' && <>
+        <button class={`toggle ${a.duck !== false ? 'on' : ''}`} aria-pressed={a.duck !== false}
+          onClick={() => change((p) => { const x = p.audio.find((q) => q.id === a.id)!; x.duck = x.duck === false; })}>
+          {a.duck !== false ? 'המוזיקה נחלשת כשמדברים' : 'המוזיקה לא נחלשת כשמדברים'}
+        </button>
+        <Slider label="כניסה רכה" value={a.fadeIn ?? 1} min={0} max={5} step={0.5} format={(v) => `${v} שנ׳`}
+          onInput={(v) => live((p) => { const x = p.audio.find((q) => q.id === a.id); if (x) x.fadeIn = v; })} />
+        <Slider label="סיום רך" value={a.fadeOut ?? 1.5} min={0} max={5} step={0.5} format={(v) => `${v} שנ׳`}
+          onInput={(v) => live((p) => { const x = p.audio.find((q) => q.id === a.id); if (x) x.fadeOut = v; })} />
+      </>}
     </Sheet>
   );
 }

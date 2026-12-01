@@ -113,7 +113,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   useEffect(() => { if (m) void thumbnails(m).then(setThumbs); }, [m?.id, libraryVersion.value]);
 
   const cin = trim?.in ?? clip.in, cout = trim?.out ?? clip.out;
-  const width = ((cout - cin) / clip.speed) * pps;
+  const width = clipLength({ ...clip, in: cin, out: cout }) * pps;
   const slot = (THUMB_EVERY / clip.speed) * pps;
 
   function startTrim(side: 'in' | 'out', e: PointerEvent) {

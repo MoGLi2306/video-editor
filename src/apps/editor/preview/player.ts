@@ -2,7 +2,7 @@
 // sound goes through Web Audio because iOS ignores element.volume.
 import { signal } from '@preact/signals';
 import { project, timeline } from '../../../project/store';
-import { clipAt, clipLength, type Clip } from '../../../project/types';
+import { clipAt, clipLength, localAt, rateAt, type Clip } from '../../../project/types';
 import { objectUrl } from '../../../engine/library';
 
 export const time = signal(0);
@@ -54,8 +54,8 @@ export class Player {
     if (!url) return;
     if (el.dataset.src !== url) { el.src = url; el.dataset.src = url; }
     if (Math.abs(el.currentTime - source) > 0.04) el.currentTime = source;
-    el.playbackRate = clip.speed;
-    el.muted = clip.muted || clip.volume === 0;
+    el.playbackRate = Math.max(0.1, Math.min(8, rateAt(clip, localAt(clip, source))));
+    el.muted = clip.muted || clip.volume === 0 || (!!clip.ramp && clip.ramp !== 'none');
     setVolume(el, clip.volume);
   }
 
@@ -126,7 +126,8 @@ export class Player {
     const { starts, duration } = timeline.value;
     if (at) {
       const v = this.video;
-      const t = starts[at.index] + (v.currentTime - at.clip.in) / at.clip.speed;
+      const t = starts[at.index] + localAt(at.clip, v.currentTime);
+      v.playbackRate = Math.max(0.1, Math.min(8, rateAt(at.clip, t - starts[at.index])));
       const end = starts[at.index] + clipLength(at.clip);
       if (t >= end - 0.02 || v.ended) {
         if (at.index + 1 < p.clips.length) {
@@ -142,8 +143,26 @@ export class Player {
       if (time.value >= duration) { this.pause(); return; }
     }
     this.onFrame(time.value);
+    this.musicGains(time.value);
     this.raf = requestAnimationFrame(this.tick);
   };
+
+  /** Music fades, and quieter music while narration plays (the export also ducks under the clips' own speech). */
+  private musicGains(t: number) {
+    const items = project.value.audio;
+    const talking = items.some((a) => a.kind === 'voiceover' && t >= a.start && t < a.start + (a.out - a.in));
+    for (const a of items) {
+      if (a.kind !== 'music') continue;
+      const el = this.audios.get(a.id);
+      if (!el) continue;
+      const local = t - a.start, len = a.out - a.in;
+      if (local < 0 || local > len) continue;
+      const fin = Math.min(a.fadeIn ?? 1, len / 2), fout = Math.min(a.fadeOut ?? 1.5, len / 2);
+      const fade = Math.max(0, Math.min(1, fin > 0 ? local / fin : 1, fout > 0 ? (len - local) / fout : 1));
+      setVolume(el, a.volume * fade * (a.duck !== false && talking ? 0.3 : 1));
+      if (local >= len - 0.05) el.pause();
+    }
+  }
 
   /** Keeps music and voiceover elements in step with the playhead. */
   private syncAudio(play: boolean) {
