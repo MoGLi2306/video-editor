@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, timeline, change } from '../../../project/store';
 import { clipLength, type Clip } from '../../../project/types';
-import { thumbnails, THUMB_EVERY, libraryVersion } from '../../../engine/library';
+import { thumbnails, thumbStep, libraryVersion } from '../../../engine/library';
 import { player, time, playing } from '../preview/player';
 import { pxPerSec, selection, select, panel, transitionTarget } from '../state';
 
@@ -119,7 +119,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
 
   const cin = trim?.in ?? clip.in, cout = trim?.out ?? clip.out;
   const width = clipLength({ ...clip, in: cin, out: cout }) * pps;
-  const slot = (THUMB_EVERY / clip.speed) * pps;
+  const slot = ((m ? thumbStep(m) : 1) / clip.speed) * pps;
 
   function startTrim(side: 'in' | 'out', e: PointerEvent) {
     e.stopPropagation();

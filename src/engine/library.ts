@@ -9,8 +9,18 @@ const files = new Map<string, Blob>();
 const urls = new Map<string, string>();
 const thumbs = new Map<string, Promise<string[]>>();
 
-export const THUMB_EVERY = 1; // seconds of source per thumbnail
 const THUMB_H = 96;
+const MAX_THUMBS = 12;
+/** Seconds of source per thumbnail: about 12 per clip, at least 1 second apart. */
+export const thumbStep = (m: MediaRef) => Math.max(1, m.duration / MAX_THUMBS);
+
+// one clip at a time: phones have few hardware video decoders, and 20 at once can crash the app
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  const next = queue.then(job, job);
+  queue = next.catch(() => {});
+  return next;
+}
 
 async function mediaDir(): Promise<FileSystemDirectoryHandle> {
   const root = await navigator.storage.getDirectory();
@@ -112,12 +122,12 @@ export function objectUrl(id: string): string | undefined {
   return u;
 }
 
-/** Thumbnails every THUMB_EVERY seconds of the source, as object URLs. Cached per media. */
+/** About 12 thumbnails per clip (every thumbStep seconds of the source), as object URLs. Cached per media. */
 export function thumbnails(m: MediaRef): Promise<string[]> {
   let p = thumbs.get(m.id);
   if (!p) {
     if (!files.has(m.id)) return Promise.resolve([]); // not restored yet: don't cache the empty result
-    p = makeThumbs(m);
+    p = oneAtATime(() => makeThumbs(m));
     thumbs.set(m.id, p);
   }
   return p;
@@ -137,7 +147,8 @@ async function makeThumbs(m: MediaRef): Promise<string[]> {
     const sink = new CanvasSink(v, { width: Math.max(16, w), height: THUMB_H, fit: 'cover' });
     const start = await v.getFirstTimestamp();
     const times: number[] = [];
-    for (let t = 0; t < m.duration; t += THUMB_EVERY) times.push(start + t);
+    const step = thumbStep(m);
+    for (let t = 0; t < m.duration; t += step) times.push(start + t);
     const out: string[] = [];
     for await (const wc of sink.canvasesAtTimestamps(times)) {
       if (!wc) { out.push(out[out.length - 1] ?? ''); continue; }
