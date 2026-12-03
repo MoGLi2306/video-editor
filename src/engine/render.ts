@@ -12,6 +12,7 @@ import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTex
 let blurCanvas: OffscreenCanvas | null = null;
 import { opfsWritable } from './storage';
 import { prepareAac } from './export';
+import { connectFx, type VoiceFx } from './voicefx';
 
 export interface RenderOptions { withMusic: boolean; onProgress: (p: number, label: string) => void; signal: AbortSignal; fps?: 30 | 60; best?: boolean }
 /** Frame rate of the export being made (30 or 60). */
@@ -57,14 +58,15 @@ export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR,
   for (let i = 0; i < p.clips.length; i++) {
     const c = p.clips[i];
     if (c.muted || c.freeze || !p.media[c.mediaId]?.hasAudio || (c.ramp && c.ramp !== 'none')) continue; // ramped clips are silent (sound can't follow the curve)
-    await place(c1, c1.destination, c.mediaId, c.in, c.out, starts[i], c.speed, c.volume);
+    await place(c1, fxBus(c1, c1.destination, c.voice), c.mediaId, c.in, c.out, starts[i], c.speed, c.volume);
   }
   const clipMix = await c1.startRendering();
   applyCutFades(clipMix, starts.slice(1));
 
   const voices = p.audio.filter((a) => a.kind === 'voiceover');
+  const hasSfx = p.audio.some((a) => a.kind === 'sfx');
   const music = withMusic ? p.audio.filter((a) => a.kind === 'music') : [];
-  if (!voices.length && !music.length) return clipMix;
+  if (!voices.length && !music.length && !hasSfx) return clipMix;
 
   // pass 2 (only with music to duck): where is someone speaking? clip sound + narration, quick and mono
   let speech: Float32Array | null = null;
@@ -79,7 +81,8 @@ export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR,
   // pass 3: everything together, music quieter while someone talks
   const c3 = new OfflineAudioContext(channels, frames, sampleRate);
   const base = c3.createBufferSource(); base.buffer = clipMix; base.connect(c3.destination); base.start(0);
-  for (const v of voices) await place(c3, c3.destination, v.mediaId, v.in, v.out, v.start, 1, v.volume);
+  for (const v of voices) await place(c3, fxBus(c3, c3.destination, v.voice), v.mediaId, v.in, v.out, v.start, 1, v.volume);
+  for (const s of p.audio.filter((a) => a.kind === 'sfx')) await place(c3, c3.destination, s.mediaId, s.in, s.out, s.start, 1, s.volume);
   for (const m of music) {
     const bus = c3.createGain();
     bus.connect(c3.destination);
@@ -299,4 +302,12 @@ async function drawLayers(g: OffscreenCanvasRenderingContext2D, ls: Layer[], fra
 
 function closeLayers(ls: Layer[]) {
   for (const l of ls) { l.cur?.close(); l.img?.close(); void l.gen?.return(undefined); l.input?.dispose(); }
+}
+
+/** A node to send a source into so its voice effect is applied (or the destination itself when there is none). */
+function fxBus(ctx: OfflineAudioContext, dest: AudioNode, fx: VoiceFx | undefined): AudioNode {
+  if (!fx || fx === 'none') return dest;
+  const bus = ctx.createGain();
+  connectFx(ctx, bus, dest, fx);
+  return bus;
 }

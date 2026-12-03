@@ -243,14 +243,33 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
         ctx.fillStyle = item.background;
         roundRect(ctx, cx - w / 2, y - lh / 2, w, lh, size * 0.25);
       }
-      if (item.stroke) {
-        ctx.lineWidth = size * 0.12;
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = item.stroke;
-        ctx.strokeText(ln, cx, y);
+      const kw = item.highlightColor && item.keyword ? item.keyword : null;
+      const words = kw ? ln.split(' ') : null;
+      if (!words || !words.some((w) => clean(w) === clean(kw!))) {
+        if (item.stroke) {
+          ctx.lineWidth = size * 0.12;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = item.stroke;
+          ctx.strokeText(ln, cx, y);
+        }
+        ctx.fillStyle = item.color;
+        ctx.fillText(ln, cx, y);
+        return;
       }
-      ctx.fillStyle = item.color;
-      ctx.fillText(ln, cx, y);
+      // word by word, so the key word can have its own colour (right to left for Hebrew)
+      const rtl = ctx.direction === 'rtl';
+      const space = ctx.measureText(' ').width;
+      const widths = words.map((w) => ctx.measureText(w).width);
+      const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+      let x = rtl ? cx + total / 2 : cx - total / 2;
+      ctx.textAlign = rtl ? 'right' : 'left';
+      words.forEach((w, k) => {
+        if (item.stroke) { ctx.lineWidth = size * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = item.stroke; ctx.strokeText(w, x, y); }
+        ctx.fillStyle = clean(w) === clean(kw!) ? item.highlightColor! : item.color;
+        ctx.fillText(w, x, y);
+        x += (rtl ? -1 : 1) * (widths[k] + space);
+      });
+      ctx.textAlign = 'center';
     });
     ctx.restore();
   }
@@ -285,3 +304,6 @@ function roundRect(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingConte
 export function cutsOf(clips: Clip[], starts: number[]) {
   return clips.slice(1).map((c, i) => ({ time: starts[i + 1], type: c.transition }));
 }
+
+/** A word without punctuation, for matching the key word. */
+const clean = (w: string) => w.replace(/[.,!?;:"'״׳()\-–]/g, '').toLowerCase();

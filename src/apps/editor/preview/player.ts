@@ -4,6 +4,8 @@ import { signal } from '@preact/signals';
 import { project, timeline } from '../../../project/store';
 import { clipAt, clipLength, localAt, rateAt, type Clip } from '../../../project/types';
 import { objectUrl } from '../../../engine/library';
+import { connectFx } from '../../../engine/voicefx';
+import type { VoiceFx } from '../../../project/types';
 
 export const time = signal(0);
 export const playing = signal(false);
@@ -24,6 +26,17 @@ function gainFor(el: HTMLMediaElement): GainNode | null {
     } catch { return null; }
   }
   return g;
+}
+
+const fxOf = new WeakMap<HTMLMediaElement, VoiceFx>();
+/** Routes an element's sound through a voice effect (rebuilt only when the effect changes). */
+function setFx(el: HTMLMediaElement, fx: VoiceFx | undefined) {
+  const g = gainFor(el);
+  const want = fx ?? 'none';
+  if (!g || !ctx || (fxOf.get(el) ?? 'none') === want) return;
+  g.disconnect();
+  connectFx(ctx, g, ctx.destination, want);
+  fxOf.set(el, want);
 }
 
 function setVolume(el: HTMLMediaElement, v: number) {
@@ -58,6 +71,7 @@ export class Player {
     el.playbackRate = Math.max(0.1, Math.min(8, rateAt(clip, localAt(clip, source))));
     el.muted = clip.muted || clip.volume === 0 || (!!clip.ramp && clip.ramp !== 'none');
     setVolume(el, clip.volume);
+    setFx(el, clip.voice);
   }
 
   /** Prepares clip `i` (and preloads i+1) at timeline time t. */
@@ -182,6 +196,7 @@ export class Player {
       if (!el) { el = new Audio(); el.preload = 'auto'; this.audios.set(a.id, el); }
       if (el.dataset.src !== url) { el.src = url; el.dataset.src = url; }
       setVolume(el, a.volume);
+      setFx(el, a.voice);
       const local = time.value - a.start;
       const inside = local >= 0 && local < a.out - a.in;
       if (inside) el.currentTime = a.in + local;

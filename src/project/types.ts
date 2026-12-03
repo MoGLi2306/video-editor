@@ -21,6 +21,7 @@ export type TransitionId = 'none' | 'fade-black' | 'flash' | 'zoom' | 'blur';
 export type TextAnim = 'none' | 'fade' | 'pop' | 'slide';
 export type MotionId = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'ken-burns';
 export type RampId = 'none' | 'montage' | 'hero' | 'bullet' | 'flash-in';
+export type VoiceFx = 'none' | 'clean' | 'radio' | 'echo' | 'hall';
 export interface Adjust { brightness: number; contrast: number; saturation: number; warmth: number }
 export type EffectId = 'none' | 'shake' | 'punch' | 'vhs' | 'vignette' | 'blur-bg';
 
@@ -53,6 +54,8 @@ export interface Clip {
   flip?: boolean;
   /** A held still frame of the source at `in`, lasting this many seconds. */
   freeze?: number;
+  /** Voice effect on the clip's own sound (e.g. clean up a windy vlog). */
+  voice?: VoiceFx;
 }
 
 export interface TextItem {
@@ -72,12 +75,15 @@ export interface TextItem {
   anim: TextAnim;
   /** True for automatic captions (they share one style and can be replaced together). */
   caption?: boolean;
+  /** One word to draw in highlightColor (captions: the key word). */
+  keyword?: string;
+  highlightColor?: string | null;
 }
 
 export interface AudioItem {
   id: string;
   mediaId: string;
-  kind: 'music' | 'voiceover';
+  kind: 'music' | 'voiceover' | 'sfx';
   start: number; // timeline position
   in: number;
   out: number;
@@ -86,6 +92,8 @@ export interface AudioItem {
   duck?: boolean;
   fadeIn?: number;
   fadeOut?: number;
+  /** Voice effect (narration). */
+  voice?: VoiceFx;
 }
 
 /** A video or photo shown on top of the main video (picture-in-picture). */

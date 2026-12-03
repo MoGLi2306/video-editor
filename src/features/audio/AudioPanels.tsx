@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, live, change } from '../../project/store';
 import { selection, panel, say } from '../../apps/editor/state';
-import { Sheet, Slider } from '../../apps/editor/ui/Sheet';
+import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
+import { VOICE_FX } from '../../engine/voicefx';
+import type { VoiceFx } from '../../project/types';
 import { player, time } from '../../apps/editor/preview/player';
 import { addVoiceover } from '../../apps/editor/actions';
 import { fmtTime } from '../../apps/editor/ui/format';
@@ -15,6 +17,10 @@ export function AudioVolumePanel() {
     <Sheet title="עוצמה" help="עוצמת המוזיקה או הקריינות ביחס לקול של הקליפים. במוזיקה: הנמכה אוטומטית כשמדברים, והתחלה וסיום רכים.">
       <Slider label="עוצמה" value={a.volume} min={0} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`}
         onInput={(v) => live((p) => { const x = p.audio.find((q) => q.id === a.id); if (x) x.volume = v; })} />
+      {a.kind === 'voiceover' && <>
+        <p class="field-label">אפקט קול</p>
+        <Chips<VoiceFx> items={VOICE_FX} value={a.voice ?? 'none'} onPick={(v) => change((p) => { const x = p.audio.find((q) => q.id === a.id); if (x) x.voice = v; })} />
+      </>}
       {a.kind === 'music' && <>
         <button class={`toggle ${a.duck !== false ? 'on' : ''}`} aria-pressed={a.duck !== false}
           onClick={() => change((p) => { const x = p.audio.find((q) => q.id === a.id)!; x.duck = x.duck === false; })}>

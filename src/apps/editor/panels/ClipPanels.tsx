@@ -1,6 +1,7 @@
 // Panels for a selected clip: speed, volume and framing (which part of the picture shows in 9:16).
 import { project, live, change } from '../../../project/store';
-import type { Clip, MotionId, RampId } from '../../../project/types';
+import type { Clip, MotionId, RampId, VoiceFx } from '../../../project/types';
+import { VOICE_FX } from '../../../engine/voicefx';
 import { MOTION_LIST } from '../../../engine/look';
 import { selection } from '../state';
 import { Sheet, Slider, Chips } from '../ui/Sheet';
@@ -65,6 +66,9 @@ export function VolumePanel() {
         onClick={() => change((p) => { const x = p.clips.find((q) => q.id === c.id)!; x.muted = !x.muted; })}>
         {c.muted ? 'מושתק. לחץ להחזיר קול' : 'השתק את הקליפ'}
       </button>
+      <p class="field-label">אפקט קול</p>
+      <Chips<VoiceFx> items={VOICE_FX} value={c.voice ?? 'none'} onPick={(v) => change((p) => { p.clips.find((x) => x.id === c.id)!.voice = v; })} />
+      {c.voice === 'clean' && <p class="note">"קול נקי" מחליש רוח ורעש נמוך, מאזן את העוצמה ומבליט את הדיבור.</p>}
     </Sheet>
   );
 }

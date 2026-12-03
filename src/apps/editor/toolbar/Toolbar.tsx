@@ -18,6 +18,7 @@ function rootTools(): Tool[] {
     { icon: 'layer', label: 'שכבה', run: () => void addLayer() },
     { icon: 'mic', label: 'הקלטת קול', run: open('record') },
     { icon: 'voice', label: 'קול AI', run: open('voice') },
+    { icon: 'sfx', label: 'אפקטים קוליים', run: open('sfx') },
     { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
     { icon: 'silence', label: 'הסר שתיקות', run: () => void removeSilences(true) },
   ];

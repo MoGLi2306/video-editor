@@ -54,7 +54,7 @@ export function CaptionsPanel() {
       const y = first?.y ?? 0.7;
       change((p) => {
         p.texts = p.texts.filter((t) => !t.caption);
-        for (const s of segs) p.texts.push({ id: uid(), text: s.text, start: s.start, duration: s.end - s.start, x: 0.44, y, caption: true, ...style });
+        for (const s of segs) p.texts.push({ id: uid(), text: s.text, start: s.start, duration: s.end - s.start, x: 0.44, y, caption: true, ...style, keyword: s.keyword, highlightColor: first?.highlightColor ?? null });
       });
       setStatus(null);
       say(`נוספו ${segs.length} כתוביות. אפשר לתקן כל אחת ברשימה.`);
@@ -123,6 +123,13 @@ export function CaptionsPanel() {
         </div>
         <Slider label="גודל" value={first.size} min={40} max={140} step={2} format={(v) => String(v)} onInput={(v) => editAll((t) => (t.size = v))} />
         <Slider label="גובה" value={first.y} min={0.15} max={0.78} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onInput={(v) => editAll((t) => (t.y = v))} />
+        <button class={`toggle ${first.highlightColor ? 'on' : ''}`} aria-pressed={!!first.highlightColor}
+          onClick={() => change((p) => {
+            const on = !first.highlightColor;
+            for (const t of p.texts) if (t.caption) t.highlightColor = on ? (t.color === '#ffd84d' ? '#ffffff' : '#ffd84d') : null;
+          })}>
+          {first.highlightColor ? 'מילת המפתח מודגשת בצבע' : 'הדגשת מילת מפתח בכל כתובית'}
+        </button>
 
         <p class="field-label">{list.length} כתוביות. לחץ על זמן כדי לקפוץ אליו.</p>
         <ul class="cap-list">

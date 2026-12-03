@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(11);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(12);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -478,5 +478,42 @@ test('freeze frame, mirror, replace, emoji and 60fps export', async ({ page, bro
   await page.locator('.chip', { hasText: '60' }).click();
   await page.getByRole('button', { name: 'התחל ייצוא' }).click();
   await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 120_000 });
+  expect(errors).toEqual([]);
+});
+
+test('sound effects, voice effects and keyword captions', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ segments: [{ start: 0.5, end: 2, text: 'הנוף פה מדהים', keyword: 'מדהים' }] }) }] } }] }) }));
+  await addClip(page, 'הוספת קליפים');
+  // sound effect
+  await page.locator('.tool', { hasText: 'אפקטים קוליים' }).click();
+  await page.locator('.chip', { hasText: 'דינג' }).click();
+  await page.getByRole('button', { name: /^הוספה ב-/ }).click();
+  await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 15_000 });
+  await page.locator('.done').click();
+  // voice effect on a clip
+  await page.locator('.clip').first().click();
+  await page.locator('.tool', { hasText: 'עוצמה' }).click();
+  await page.locator('.chip', { hasText: 'קול נקי' }).click();
+  await expect(page.locator('.sheet')).toContainText('מחליש רוח');
+  await page.locator('.done').click();
+  await page.locator('.tool.back').click();
+  // captions with keyword highlight
+  await page.locator('.tool', { hasText: 'כתוביות' }).click();
+  await page.getByRole('button', { name: 'צור כתוביות מהדיבור' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  await expect(page.locator('.cap-list li')).toHaveCount(1, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'הדגשת מילת מפתח בכל כתובית' }).click();
+  await expect(page.getByRole('button', { name: 'מילת המפתח מודגשת בצבע' })).toBeVisible();
+  await page.locator('.done').click();
+  await page.locator('.export-btn').click();
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 90_000 });
   expect(errors).toEqual([]);
 });

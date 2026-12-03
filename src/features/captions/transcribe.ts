@@ -6,7 +6,7 @@ import { toWav, energy } from '../../engine/wav';
 import { generateJson, blobToBase64 } from '../ai/gemini';
 import { askSend } from '../ai/consent';
 
-export interface Segment { start: number; end: number; text: string }
+export interface Segment { start: number; end: number; text: string; keyword?: string }
 export type Lang = 'auto' | 'he' | 'en' | 'es';
 
 const RATE = 16000;
@@ -27,7 +27,7 @@ const SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' } },
+        properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' }, keyword: { type: 'string' } },
         required: ['start', 'end', 'text'],
       },
     },
@@ -43,6 +43,7 @@ function prompt(lang: Lang, length: number) {
     'Return caption segments of at most 6 words and at most 3 seconds each.',
     `start and end are seconds from the beginning of this audio (0 to ${length.toFixed(1)}), with two decimals, e.g. 12.35.`,
     'Follow the speech timing closely. Segments must not overlap. Skip music, noise and non-speech sounds.',
+    'keyword: the single most important word of each segment, copied exactly as it appears in text (for highlighting).',
     'If there is no speech at all, return an empty list.',
   ].join('\n');
 }
@@ -73,7 +74,7 @@ export function splitLong(s: Segment): Segment[] {
   let t = s.start;
   return parts.map((text) => {
     const d = ((s.end - s.start) * text.length) / total;
-    const seg = { start: t, end: t + d, text };
+    const seg: Segment = { start: t, end: t + d, text, keyword: s.keyword && text.includes(s.keyword) ? s.keyword : longestWord(text) };
     t += d;
     return seg;
   });
@@ -114,7 +115,7 @@ export async function transcribe(
     });
     for (const s of res.segments ?? []) {
       const len = c.to - c.from;
-      out.push({ start: clamp(Number(s.start) || 0, len) + c.from, end: clamp(Number(s.end) || 0, len) + c.from, text: String(s.text ?? '') });
+      out.push({ start: clamp(Number(s.start) || 0, len) + c.from, end: clamp(Number(s.end) || 0, len) + c.from, text: String(s.text ?? ''), keyword: s.keyword ? String(s.keyword) : undefined });
     }
   }
   return postProcess(out, e, thr, buf.duration);
@@ -132,7 +133,7 @@ export function postProcess(raw: Segment[], e: Float32Array, thr: number, durati
     let end = clamp(s.end, duration);
     if (end <= start) end = start + Math.min(3, 0.35 * text.split(/\s+/).length + 0.4);
     start = snapStart(e, start, thr);
-    out.push(...splitLong({ start, end: Math.max(end, start + 0.4), text }));
+    out.push(...splitLong({ start, end: Math.max(end, start + 0.4), text, keyword: s.keyword ?? longestWord(text) }));
   }
   out.sort((a, b) => a.start - b.start);
   // no overlaps, and a small minimum duration so a caption can be read
@@ -141,4 +142,10 @@ export function postProcess(raw: Segment[], e: Float32Array, thr: number, durati
     if (next && out[i].end > next.start) out[i].end = Math.max(out[i].start + 0.3, next.start);
   }
   return out;
+}
+
+/** Fallback key word when none was given: the longest word (4+ letters), without punctuation. */
+export function longestWord(text: string): string | undefined {
+  const words = text.split(/\s+/).map((w) => w.replace(/[.,!?;:"'״׳()]/g, '')).filter((w) => w.length >= 4);
+  return words.sort((a, b) => b.length - a.length)[0];
 }
