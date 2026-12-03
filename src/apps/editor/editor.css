@@ -98,12 +98,12 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-ac
 }
 .badge.mute { left: auto; right: 4px; }
 .handle {
-  position: absolute; top: -2px; bottom: -2px; width: 18px; background: var(--sun);
+  position: absolute; top: -2px; bottom: -2px; width: 22px; background: var(--sun);
   touch-action: none; cursor: ew-resize;
 }
 .handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 18px; margin: -9px 0 0 -1.5px; border-radius: 2px; background: var(--sun-ink); }
-.h-in { left: -16px; border-radius: 8px 0 0 8px; }
-.h-out { right: -16px; border-radius: 0 8px 8px 0; }
+.h-in { left: -20px; border-radius: 8px 0 0 8px; }
+.h-out { right: -20px; border-radius: 0 8px 8px 0; }
 
 .cut {
   position: absolute; top: 20px; width: 24px; height: 24px; margin-left: -12px; border-radius: 6px;

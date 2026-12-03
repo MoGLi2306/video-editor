@@ -2,7 +2,7 @@
 import { project, live, change } from '../../project/store';
 import type { Adjust, EffectId, FilterId } from '../../project/types';
 import { EFFECT_LIST, FILTER_LIST, TRANSITION_LIST } from '../../engine/look';
-import { selection, transitionTarget } from '../../apps/editor/state';
+import { selection, transitionTarget, say } from '../../apps/editor/state';
 import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
 
 export function FilterPanel() {
@@ -72,9 +72,21 @@ export function TransitionPanel() {
     <Sheet title="מעבר" help="אפקט קצר שמחבר בין שני קליפים, במקום חיתוך חד.">
       <Chips items={TRANSITION_LIST} value={c.transition}
         onPick={(t) => change((p) => { p.clips[i].transition = t; })} />
-      <button class="toggle" onClick={() => change((p) => { for (const x of p.clips.slice(1)) x.transition = c.transition; })}>
-        אותו מעבר בכל החיבורים
-      </button>
+      <div class="toggles">
+        <button class="toggle" onClick={() => change((p) => { for (const x of p.clips.slice(1)) x.transition = c.transition; })}>
+          אותו מעבר בכל החיבורים
+        </button>
+        {c.transition !== 'none' && (
+          <button class="toggle danger" onClick={() => { change((p) => { p.clips[i].transition = 'none'; }); say('המעבר הוסר'); }}>
+            מחק את המעבר הזה
+          </button>
+        )}
+        {project.value.clips.some((x, k) => k > 0 && x.transition !== 'none') && (
+          <button class="toggle danger" onClick={() => { change((p) => { for (const x of p.clips) x.transition = 'none'; }); say('כל המעברים הוסרו'); }}>
+            מחק את כל המעברים
+          </button>
+        )}
+      </div>
     </Sheet>
   );
 }

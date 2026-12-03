@@ -8,6 +8,7 @@ import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
 import { player, time } from '../../apps/editor/preview/player';
 import { fmtTime } from '../../apps/editor/ui/format';
 import { GeminiError } from '../ai/gemini';
+import { hasKey } from '../ai/settings';
 import { transcribe, type Lang } from './transcribe';
 import { transcribeLocal, downloadModel, modelReady, download, MODEL_MB } from './local';
 
@@ -33,7 +34,7 @@ const captions = () => project.value.texts.filter((t) => t.caption).sort((a, b) 
 export function CaptionsPanel() {
   const list = captions();
   const [lang, setLang] = useState<Lang>('auto');
-  const [engine, setEngine] = useState<Engine>(navigator.onLine ? 'gemini' : 'local');
+  const [engine, setEngine] = useState<Engine>(navigator.onLine && hasKey() ? 'gemini' : 'local');
   const [status, setStatus] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const first = list[0];
@@ -92,7 +93,13 @@ export function CaptionsPanel() {
         <>
           <Chips items={ENGINES} value={engine} onPick={setEngine} />
           <Chips items={LANGS} value={lang} onPick={setLang} />
-          {engine === 'local' && !modelReady.value ? (
+          {engine === 'gemini' && !hasKey() ? (
+            <>
+              <p class="note">כדי ליצור כתוביות עם Gemini צריך להכניס פעם אחת מפתח חינמי בטלפון הזה (הוא נשמר רק במכשיר). אפשר גם לבחור "על הטלפון", שעובד בלי מפתח.</p>
+              <button class="btn-primary" onClick={() => (panel.value = 'ai-settings')}>להכנסת מפתח</button>
+              <button class="toggle" onClick={() => setEngine('local')}>בלי מפתח: על הטלפון</button>
+            </>
+          ) : engine === 'local' && !modelReady.value ? (
             download.value ? (
               <div class="dl">
                 <div class="bar"><span style={{ width: `${Math.min(100, (download.value.loaded / download.value.total) * 100)}%` }} /></div>

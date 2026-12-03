@@ -1,7 +1,7 @@
 // Timeline (left to right): fixed playhead in the middle, scroll to scrub, pinch to zoom,
 // tap to select, drag the edges of the selected item to trim, long-press a clip to move it.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { project, timeline, change } from '../../../project/store';
+import { project, timeline, change, live, commit } from '../../../project/store';
 import { clipLength, type Clip } from '../../../project/types';
 import { thumbnails, thumbStep, libraryVersion } from '../../../engine/library';
 import { player, time, playing } from '../preview/player';
@@ -59,19 +59,21 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
         onWheel={() => { userScroll.current = true; window.setTimeout(() => (userScroll.current = false), 200); }}
         onMouseDown={() => (userScroll.current = true)} onMouseUp={() => (userScroll.current = false)}
       >
-        <div class="tl-content" style={{ width: `calc(100% + ${duration * pps}px)` }}>
+        <div class="tl-content" style={{ width: `calc(100% + ${duration * pps}px)` }}
+          onClick={() => { if (selection.value) select(null); }}>
           <Ruler duration={duration} pps={pps} />
           <div class="track track-main">
             {p.clips.map((c, i) => (
               <ClipBlock key={c.id} clip={c} index={i} left={starts[i] * pps} pps={pps} />
             ))}
-            {p.clips.slice(1).map((c, i) => (
+            {/* transition buttons sit on the joins; hidden while a clip is selected so they never cover its trim handles */}
+            {selection.value?.kind !== 'clip' && p.clips.slice(1).map((c, i) => (
               <button
                 key={`t${c.id}`} class={`cut ${c.transition !== 'none' ? 'has' : ''}`}
-                style={{ left: `${starts[i + 1] * pps}px` }} aria-label="מעבר"
+                style={{ left: `${starts[i + 1] * pps}px` }} aria-label={c.transition !== 'none' ? 'מעבר (לחץ לשינוי או הסרה)' : 'הוספת מעבר'}
                 onClick={(e) => { e.stopPropagation(); transitionTarget.value = i + 1; select(null); panel.value = 'transition'; }}
               >
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" fill="none" /></svg>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3l6 5-6 5zM14 3L8 8l6 5z" fill={c.transition !== 'none' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg>
               </button>
             ))}
             <button class="add-clip" style={{ left: `${duration * pps + 12}px` }} onClick={onAdd} aria-label="הוסף קליפ">+</button>
@@ -112,39 +114,48 @@ function Ruler({ duration, pps }: { duration: number; pps: number }) {
 function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left: number; pps: number }) {
   const m = project.value.media[clip.mediaId];
   const [thumbs, setThumbs] = useState<string[]>([]);
-  const [trim, setTrim] = useState<{ in: number; out: number } | null>(null);
   const [moveX, setMoveX] = useState<number | null>(null);
+  const [shift, setShift] = useState(0); // while trimming the start: keeps the left edge under the finger
   const press = useRef<number | undefined>(undefined);
+  const moving = useRef(false);
   const sel = selection.value?.kind === 'clip' && selection.value.id === clip.id;
 
   useEffect(() => { if (m) void thumbnails(m).then(setThumbs); }, [m?.id, libraryVersion.value]);
 
-  const cin = trim?.in ?? clip.in, cout = trim?.out ?? clip.out;
-  const width = clipLength({ ...clip, in: cin, out: cout }) * pps;
+  const cin = clip.in, cout = clip.out;
+  const width = clipLength(clip) * pps;
   const slot = ((m ? thumbStep(m) : 1) / clip.speed) * pps;
 
+  // Drag an edge to trim. The project changes live, so the clips after this one follow the
+  // edge while dragging (ripple); one undo step on release.
   function startTrim(side: 'in' | 'out', e: PointerEvent) {
     e.stopPropagation();
+    e.preventDefault();
+    if (clip.freeze) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
-    const x0 = e.clientX, base = { in: clip.in, out: clip.out };
+    if (playing.value) player.pause();
+    const x0 = e.clientX, base = { in: clip.in, out: clip.out }, len0 = clipLength(clip);
     const max = m?.duration ?? clip.out;
     const move = (ev: PointerEvent) => {
       const ds = ((ev.clientX - x0) / pps) * clip.speed;
-      setTrim(side === 'in'
-        ? { in: Math.min(Math.max(0, base.in + ds), base.out - 0.2), out: base.out }
-        : { in: base.in, out: Math.max(Math.min(max, base.out + ds), base.in + 0.2) });
+      const ni = side === 'in' ? Math.min(Math.max(0, base.in + ds), base.out - 0.2) : base.in;
+      const no = side === 'out' ? Math.max(Math.min(max, base.out + ds), base.in + 0.2) : base.out;
+      let len = len0;
+      live((p) => { const c = p.clips.find((q) => q.id === clip.id); if (c) { c.in = ni; c.out = no; len = clipLength(c); } });
+      setShift(side === 'in' ? (len0 - len) * pps : 0);
     };
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
-      setTrim((t) => {
-        if (t) change((p) => { const c = p.clips.find((q) => q.id === clip.id)!; c.in = t.in; c.out = t.out; });
-        return null;
-      });
+      el.removeEventListener('pointercancel', up);
+      setShift(0);
+      commit();
+      player.seek(time.value);
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
 
   // long-press to drag the clip to a new position
@@ -155,11 +166,15 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
       el.setPointerCapture(e.pointerId);
       setMoveX(0);
       navigator.vibrate?.(10);
+      moving.current = true;
       const move = (ev: PointerEvent) => setMoveX(ev.clientX - x0);
       const up = (ev: PointerEvent) => {
         el.removeEventListener('pointermove', move);
         el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+        moving.current = false;
         setMoveX(null);
+        if (ev.type === 'pointercancel') return;
         const center = left + width / 2 + (ev.clientX - x0);
         const { starts } = timeline.value;
         const clips = project.value.clips;
@@ -169,16 +184,20 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
       };
       el.addEventListener('pointermove', move);
       el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
     }, 450);
   }
   const cancelPress = () => clearTimeout(press.current);
+  // on a phone the timeline would start scrolling under the finger while a clip is being moved
+  const holdScroll = (e: TouchEvent) => { if (moving.current) e.preventDefault(); };
 
   return (
     <div
       class={`clip ${sel ? 'selected' : ''} ${moveX !== null ? 'moving' : ''}`}
-      style={{ left: `${left}px`, width: `${width}px`, transform: moveX !== null ? `translateX(${moveX}px)` : undefined }}
+      style={{ left: `${left}px`, width: `${width}px`, transform: moveX !== null || shift ? `translateX(${(moveX ?? 0) + shift}px)` : undefined }}
       onPointerDown={onPointerDown} onPointerUp={cancelPress} onPointerCancel={cancelPress} onPointerLeave={cancelPress}
-      onClick={(e) => { e.stopPropagation(); if (moveX === null) select(sel ? null : { kind: 'clip', id: clip.id }); }}
+      onTouchMove={holdScroll}
+      onClick={(e) => { e.stopPropagation(); if (moveX === null && !sel) select({ kind: 'clip', id: clip.id }); }}
     >
       <div class="thumbs" style={{ transform: `translateX(${(-cin / clip.speed) * pps}px)` }}>
         {thumbs.map((src, i) => <img key={i} src={src} style={{ width: `${slot}px` }} alt="" draggable={false} />)}
@@ -208,7 +227,9 @@ function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text
     const up = (ev: PointerEvent) => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
       setDx(0);
+      if (ev.type === 'pointercancel') return;
       const ns = Math.max(0, start + (ev.clientX - x0) / pps);
       if (Math.abs(ns - start) > 0.02) change((p) => {
         const item = kind === 'text' ? p.texts.find((t) => t.id === id) : kind === 'overlay' ? p.overlays?.find((o) => o.id === id) : p.audio.find((a) => a.id === id);
@@ -217,13 +238,14 @@ function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
 
   return (
     <div class={`pill pill-${kind} ${caption ? 'pill-caption' : ''} ${sel ? 'selected' : ''}`}
       style={{ left: `${start * pps + dx}px`, width: `${Math.max(24, len * pps)}px` }}
       onPointerDown={(e) => onPointerDown(e as unknown as PointerEvent)}
-      onClick={(e) => { e.stopPropagation(); select(sel ? null : { kind, id }); }}>
+      onClick={(e) => { e.stopPropagation(); if (!sel) select({ kind, id }); }}>
       {wave && <div class="pill-wave"><Wave media={wave.media} from={wave.from} to={wave.from + len} rate={1} pps={pps} height={22} color="rgba(255,255,255,0.45)" /><BeatTicks media={wave.media} from={wave.from} len={len} pps={pps} /></div>}
       <span>{label}</span>
     </div>

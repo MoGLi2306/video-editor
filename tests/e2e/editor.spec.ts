@@ -543,3 +543,59 @@ test('edit chat knows the new tools: effect, motion, mirror, voice and colour', 
   await bubble.getByRole('button', { name: 'אישור' }).click();
   await expect(bubble).toContainText('בוצע');
 });
+
+test('trim by dragging edges (the rest follows), cut out a middle part, delete transitions', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  const box = async (i: number) => (await page.locator('.clip').nth(i).boundingBox())!;
+  const pps = (await box(0)).width / 4; // the fixture is 4 seconds long
+  const seek = (t: number) => page.evaluate(async (x) => {
+    const sc = document.querySelector('.tl-scroll') as HTMLElement;
+    sc.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    sc.scrollLeft = x;
+    await new Promise((r) => setTimeout(r, 300));
+    sc.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  }, t * pps);
+
+  // tapping a selected clip keeps it selected; the join buttons hide so they never cover the handles
+  const first = page.locator('.clip').first();
+  await first.click();
+  await first.click();
+  await expect(page.locator('.tool', { hasText: 'פיצול' })).toBeVisible();
+  await expect(page.locator('.cut')).toHaveCount(0);
+
+  // drag the end edge left: the clip gets shorter and the next clip moves with it
+  const w0 = (await box(0)).width, gap0 = (await box(1)).x - (await box(0)).x;
+  const h = (await page.locator('.h-out').boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 - 30, h.y + h.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(w0 - (await box(0)).width).toBeGreaterThan(25);
+  expect(gap0 - ((await box(1)).x - (await box(0)).x)).toBeGreaterThan(25);
+  await page.getByRole('button', { name: 'בטל' }).click();
+  expect(Math.abs((await box(0)).width - w0)).toBeLessThan(2);
+
+  // cut out the middle of the first clip: split twice, tap the middle piece, delete it
+  await seek(1);
+  await page.locator('.tool', { hasText: 'פיצול' }).click();
+  await seek(2.5);
+  await page.locator('.tool', { hasText: 'פיצול' }).click();
+  await expect(page.locator('.clip')).toHaveCount(4);
+  await page.locator('.clip').nth(1).click();
+  await page.locator('.tool', { hasText: 'מחיקה' }).click();
+  await expect(page.locator('.clip')).toHaveCount(3);
+  expect((await box(0)).width / pps).toBeCloseTo(1, 0);
+  expect((await box(1)).width / pps).toBeCloseTo(1.5, 0);
+
+  // a transition can be added and deleted again
+  await page.locator('.cut').first().click();
+  await page.locator('.chip', { hasText: 'הבזק' }).click();
+  await expect(page.locator('.cut.has')).toHaveCount(1);
+  await page.locator('.toggle', { hasText: 'מחק את המעבר הזה' }).click();
+  await expect(page.locator('.cut.has')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
