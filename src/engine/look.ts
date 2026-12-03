@@ -1,5 +1,6 @@
 // Visual rules shared by the live preview and the exporter, so both look the same.
-import { OUTPUT, type Adjust, type Clip, type EffectId, type FilterId, type MotionId, type Overlay, type TextItem, type TransitionId } from '../project/types';
+import { OUTPUT, clipLength, type Adjust, type Clip, type EffectId, type FilterId, type MotionId, type Overlay, type TextItem, type TransitionId } from '../project/types';
+import { clipFrame, textAt } from '../project/keys';
 
 // ---------- filters ----------
 type Fn = [name: string, value: number, identity: number, unit: string];
@@ -10,12 +11,22 @@ const FILTERS: Record<Exclude<FilterId, 'none'>, Fn[]> = {
   mono: [['grayscale', 1, 0, ''], ['contrast', 1.1, 1, '']],
   film: [['contrast', 1.15, 1, ''], ['saturate', 0.85, 1, ''], ['sepia', 0.15, 0, '']],
   fade: [['contrast', 0.85, 1, ''], ['brightness', 1.08, 1, ''], ['saturate', 0.8, 1, '']],
+  noir: [['grayscale', 1, 0, ''], ['contrast', 1.45, 1, ''], ['brightness', 0.92, 1, '']],
+  vintage: [['sepia', 0.45, 0, ''], ['contrast', 0.9, 1, ''], ['saturate', 0.85, 1, ''], ['brightness', 1.05, 1, '']],
+  sunset: [['sepia', 0.25, 0, ''], ['saturate', 1.45, 1, ''], ['hue-rotate', -18, 0, 'deg'], ['contrast', 1.05, 1, '']],
+  ice: [['hue-rotate', 22, 0, 'deg'], ['saturate', 0.85, 1, ''], ['brightness', 1.07, 1, ''], ['contrast', 1.05, 1, '']],
+  drama: [['contrast', 1.35, 1, ''], ['saturate', 1.2, 1, ''], ['brightness', 0.94, 1, '']],
+  pastel: [['saturate', 0.65, 1, ''], ['brightness', 1.12, 1, ''], ['contrast', 0.88, 1, '']],
+  cyber: [['hue-rotate', 45, 0, 'deg'], ['saturate', 1.7, 1, ''], ['contrast', 1.15, 1, '']],
+  golden: [['sepia', 0.4, 0, ''], ['saturate', 1.55, 1, ''], ['brightness', 1.06, 1, '']],
 };
 
 export const FILTER_LIST: { id: FilterId; label: string }[] = [
   { id: 'none', label: 'ללא' }, { id: 'vivid', label: 'חי' }, { id: 'warm', label: 'חם' },
   { id: 'cool', label: 'קריר' }, { id: 'mono', label: 'שחור-לבן' }, { id: 'film', label: 'פילם' },
-  { id: 'fade', label: 'דהוי' },
+  { id: 'fade', label: 'דהוי' }, { id: 'noir', label: 'נואר' }, { id: 'vintage', label: 'וינטג׳' },
+  { id: 'sunset', label: 'שקיעה' }, { id: 'ice', label: 'קרח' }, { id: 'drama', label: 'דרמה' }, { id: 'pastel', label: 'פסטל' },
+  { id: 'cyber', label: 'סייבר' }, { id: 'golden', label: 'שעת זהב' },
 ];
 
 export function cssFilter(id: FilterId, amount: number, extraBlurPx = 0, adjust?: Adjust): string {
@@ -55,26 +66,29 @@ export const MOTION_LIST: { id: MotionId; label: string }[] = [
 
 /** The clip's framing at progress u (0..1 of the clip), with its motion applied. */
 export function frameAt(c: Clip, u: number): Clip['frame'] {
+  const f = clipFrame(c, u * clipLength(c));
   const m = c.motion ?? 'none';
-  if (m === 'none') return c.frame;
+  if (m === 'none') return f;
   const s = c.motionStrength ?? 0.5;
   const e = u * u * (3 - 2 * u); // ease in-out
   const z = 1 + 0.35 * s;
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   switch (m) {
-    case 'zoom-in': return { ...c.frame, zoom: c.frame.zoom * (1 + (z - 1) * e) };
-    case 'zoom-out': return { ...c.frame, zoom: c.frame.zoom * (z - (z - 1) * e) };
-    case 'pan-left': return { ...c.frame, zoom: c.frame.zoom * Math.max(1.12, z), x: clamp01(c.frame.x + 0.4 * s - 0.8 * s * e) };
-    case 'pan-right': return { ...c.frame, zoom: c.frame.zoom * Math.max(1.12, z), x: clamp01(c.frame.x - 0.4 * s + 0.8 * s * e) };
-    case 'ken-burns': return { zoom: c.frame.zoom * (1 + (z - 1) * e), x: clamp01(c.frame.x - 0.25 * s + 0.5 * s * e), y: clamp01(c.frame.y + 0.15 * s - 0.3 * s * e) };
+    case 'zoom-in': return { ...f, zoom: f.zoom * (1 + (z - 1) * e) };
+    case 'zoom-out': return { ...f, zoom: f.zoom * (z - (z - 1) * e) };
+    case 'pan-left': return { ...f, zoom: f.zoom * Math.max(1.12, z), x: clamp01(f.x + 0.4 * s - 0.8 * s * e) };
+    case 'pan-right': return { ...f, zoom: f.zoom * Math.max(1.12, z), x: clamp01(f.x - 0.4 * s + 0.8 * s * e) };
+    case 'ken-burns': return { zoom: f.zoom * (1 + (z - 1) * e), x: clamp01(f.x - 0.25 * s + 0.5 * s * e), y: clamp01(f.y + 0.15 * s - 0.3 * s * e) };
   }
-  return c.frame;
+  return f;
 }
 
 // ---------- effects ----------
 export const EFFECT_LIST: { id: EffectId; label: string }[] = [
   { id: 'none', label: 'ללא' }, { id: 'shake', label: 'רעידה' }, { id: 'punch', label: 'זום-פאנץ׳' },
   { id: 'vhs', label: 'VHS' }, { id: 'vignette', label: 'וינייט' }, { id: 'blur-bg', label: 'רקע מטושטש' },
+  { id: 'glitch', label: 'גליץ׳' }, { id: 'grain', label: 'גרעיניות' }, { id: 'leak', label: 'דליפת אור' },
+  { id: 'pulse', label: 'פעימה' }, { id: 'flicker', label: 'הבהוב' }, { id: 'cinema', label: 'קולנוע' },
 ];
 
 /** Deterministic noise in -1..1 (same in preview and export). */
@@ -85,6 +99,12 @@ export function effectMotion(effect: EffectId | undefined, local: number): { dx:
   if (effect === 'shake') {
     const f = Math.floor(local * 30);
     return { dx: noise(f) * 14, dy: noise(f + 99) * 14, zoom: 1.04 };
+  }
+  if (effect === 'pulse') return { dx: 0, dy: 0, zoom: 1.03 + 0.03 * Math.sin(local * Math.PI * 4) };
+  if (effect === 'glitch') {
+    const f = Math.floor(local * 30);
+    const on = noise(Math.floor(local * 6)) > 0.55; // short bursts
+    return { dx: on ? noise(f) * 40 : 0, dy: 0, zoom: 1.02 };
   }
   if (effect === 'punch') {
     const k = Math.max(0, 1 - local / 0.35);
@@ -97,7 +117,50 @@ type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** Overlay effects drawn on top of the picture (canvas of size W×H). */
 export function drawEffectOverlay(g: Ctx2D, effect: EffectId | undefined, t: number, W: number, H: number) {
-  if (effect === 'vignette') {
+  const f = Math.floor(t * 30);
+  if (effect === 'cinema') {
+    // wide-screen black bars
+    const bar = H * 0.11;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, bar);
+    g.fillRect(0, H - bar, W, bar);
+  } else if (effect === 'flicker') {
+    g.save();
+    g.globalAlpha = 0.18 * Math.max(0, noise(f));
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+    g.restore();
+  } else if (effect === 'grain') {
+    g.save();
+    const n = 700, s = Math.max(1, W / 540);
+    for (let i = 0; i < n; i++) {
+      g.globalAlpha = 0.1 + 0.1 * Math.abs(noise(f * 31 + i * 3));
+      g.fillStyle = noise(f + i) > 0 ? '#ffffff' : '#000000';
+      g.fillRect(((noise(f * 7 + i) + 1) / 2) * W, ((noise(f * 13 + i * 5) + 1) / 2) * H, s, s);
+    }
+    g.restore();
+  } else if (effect === 'leak') {
+    // a warm glow drifting slowly across the picture
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    const x = W * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(t * 0.7)));
+    const r = g.createRadialGradient(x, H * 0.25, 0, x, H * 0.25, Math.max(W, H) * 0.6);
+    r.addColorStop(0, 'rgba(255,140,60,0.55)');
+    r.addColorStop(0.5, 'rgba(255,60,120,0.18)');
+    r.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+  } else if (effect === 'glitch') {
+    if (noise(Math.floor(t * 6)) <= 0.55) return; // only in short bursts, like the movement
+    g.save();
+    for (let i = 0; i < 6; i++) {
+      g.globalAlpha = 0.35;
+      g.fillStyle = i % 2 ? '#22e3ff' : '#ff2d7a';
+      g.fillRect(0, ((noise(f * 3 + i) + 1) / 2) * H, W, H * (0.01 + 0.03 * Math.abs(noise(f + i * 9))));
+    }
+    g.restore();
+  } else if (effect === 'vignette') {
     const r = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
     r.addColorStop(0, 'rgba(0,0,0,0)');
     r.addColorStop(1, 'rgba(0,0,0,0.6)');
@@ -170,25 +233,47 @@ function path(g: Ctx2D, r: { x: number; y: number; w: number; h: number; r: numb
 
 // ---------- transitions ----------
 export const TRANSITION_LIST: { id: TransitionId; label: string }[] = [
-  { id: 'none', label: 'ללא' }, { id: 'fade-black', label: 'דהייה לשחור' },
-  { id: 'flash', label: 'הבזק' }, { id: 'zoom', label: 'זום' }, { id: 'blur', label: 'טשטוש' },
+  { id: 'none', label: 'ללא' }, { id: 'fade-black', label: 'דהייה לשחור' }, { id: 'fade-white', label: 'דהייה ללבן' },
+  { id: 'flash', label: 'הבזק' }, { id: 'zoom', label: 'זום' }, { id: 'zoom-blur', label: 'זום מטושטש' },
+  { id: 'blur', label: 'טשטוש' }, { id: 'whip', label: 'הצלפה' }, { id: 'slide-up', label: 'גלישה למעלה' },
+  { id: 'spin', label: 'סיבוב' }, { id: 'glitch', label: 'גליץ׳' }, { id: 'shake', label: 'רעידה' },
 ];
 export const TRANSITION_SEC = 0.5;
 
-export interface TransitionState { overlay: string | null; alpha: number; zoom: number; blurPx: number }
-const NONE: TransitionState = { overlay: null, alpha: 0, zoom: 1, blurPx: 0 };
+/** dx, dy: share of the frame size to move the picture; rotate: degrees. */
+export interface TransitionState { overlay: string | null; alpha: number; zoom: number; blurPx: number; dx: number; dy: number; rotate: number }
+const NONE: TransitionState = { overlay: null, alpha: 0, zoom: 1, blurPx: 0, dx: 0, dy: 0, rotate: 0 };
 
-/** Effect strength at timeline time t, given cut times and the transition at each cut. */
+/** Effect strength at timeline time t, given cut times and the transition at each cut.
+ *  a goes 0 → 1 → 0 around the cut; side is -1 before the cut (old clip) and +1 after (new clip). */
 export function transitionAt(t: number, cuts: { time: number; type: TransitionId }[]): TransitionState {
   for (const c of cuts) {
     if (c.type === 'none') continue;
     const d = Math.abs(t - c.time);
     if (d > TRANSITION_SEC / 2) continue;
     const a = 1 - d / (TRANSITION_SEC / 2);
-    if (c.type === 'fade-black') return { ...NONE, overlay: '#000', alpha: a };
-    if (c.type === 'flash') return { ...NONE, overlay: '#fff', alpha: a * 0.9 };
-    if (c.type === 'zoom') return { ...NONE, zoom: 1 + 0.25 * a };
-    if (c.type === 'blur') return { ...NONE, blurPx: 14 * a };
+    const side = t < c.time ? -1 : 1;
+    const e = a * a; // ease: strongest right at the cut
+    switch (c.type) {
+      case 'fade-black': return { ...NONE, overlay: '#000', alpha: a };
+      case 'fade-white': return { ...NONE, overlay: '#fff', alpha: a };
+      case 'flash': return { ...NONE, overlay: '#fff', alpha: a * 0.9 };
+      case 'zoom': return { ...NONE, zoom: 1 + 0.25 * a };
+      case 'zoom-blur': return { ...NONE, zoom: 1 + 0.6 * e, blurPx: 18 * e };
+      case 'blur': return { ...NONE, blurPx: 14 * a };
+      // a fast camera swing: the old picture rushes out to the left, the new one comes in from the right
+      case 'whip': return { ...NONE, dx: side * 0.35 * e, blurPx: 22 * e, zoom: 1 + 0.08 * e };
+      case 'slide-up': return { ...NONE, dy: side * -0.3 * e, blurPx: 10 * e };
+      case 'spin': return { ...NONE, rotate: side * 35 * e, zoom: 1 + 0.45 * e, blurPx: 8 * e };
+      case 'glitch': {
+        const f = Math.floor(t * 30);
+        return { ...NONE, dx: noise(f) * 0.06 * a, dy: noise(f + 5) * 0.02 * a, overlay: noise(f + 9) > 0 ? '#ff2d7a' : '#22e3ff', alpha: 0.25 * a * Math.abs(noise(f + 3)) };
+      }
+      case 'shake': {
+        const f = Math.floor(t * 30);
+        return { ...NONE, dx: noise(f) * 0.05 * a, dy: noise(f + 77) * 0.05 * a, zoom: 1 + 0.1 * a };
+      }
+    }
   }
   return NONE;
 }
@@ -201,29 +286,55 @@ export const FONTS: { family: string; label: string }[] = [
   { family: 'Secular One', label: 'סקולר' },
   { family: 'Suez One', label: 'סואץ' },
   { family: 'Karantina', label: 'קרנטינה' },
+  { family: 'Rubik Bubbles', label: 'בועות' },
+  { family: 'Rubik Glitch', label: 'גליץ׳' },
+  { family: 'Rubik Wet Paint', label: 'צבע נוזל' },
+  { family: 'Rubik Spray Paint', label: 'ספריי' },
+  { family: 'Amatic SC', label: 'כתב יד' },
+  { family: 'Varela Round', label: 'עגול' },
+  { family: 'Frank Ruhl Libre Variable', label: 'פרנק רוהל' },
+  { family: 'Bellefair', label: 'בלפייר' },
+  { family: 'Playpen Sans Hebrew Variable', label: 'פליפן' },
+  { family: 'Bebas Neue', label: 'Bebas' },
+  { family: 'Anton', label: 'Anton' },
+  { family: 'Montserrat Variable', label: 'Montserrat' },
+  { family: 'Pacifico', label: 'Pacifico' },
+  { family: 'Permanent Marker', label: 'Marker' },
+  { family: 'Bangers', label: 'Bangers' },
 ];
 
 /** TikTok's buttons cover the right edge and the bottom; keep text inside this box (0..1). */
 export const SAFE = { left: 0.06, right: 0.82, top: 0.1, bottom: 0.78 };
 
-function textAnim(item: TextItem, local: number): { alpha: number; scale: number; dy: number } {
+function textAnim(item: TextItem, local: number): { alpha: number; scale: number; dy: number; reveal: number } {
   const inT = 0.3;
   const fromEnd = item.duration - local;
   const edge = Math.min(1, local / inT, fromEnd / inT);
+  const p = Math.min(1, local / inT); // 0 → 1 during the entrance
+  const base = { alpha: 1, scale: 1, dy: 0, reveal: 1 };
   switch (item.anim) {
-    case 'fade': return { alpha: Math.max(0, edge), scale: 1, dy: 0 };
-    case 'pop': return { alpha: 1, scale: 0.6 + 0.4 * Math.min(1, local / 0.25), dy: 0 };
-    case 'slide': return { alpha: Math.max(0, edge), scale: 1, dy: (1 - Math.min(1, local / inT)) * 60 };
-    default: return { alpha: 1, scale: 1, dy: 0 };
+    case 'fade': return { ...base, alpha: Math.max(0, edge) };
+    case 'pop': return { ...base, scale: 0.6 + 0.4 * Math.min(1, local / 0.25) };
+    case 'slide': return { ...base, alpha: Math.max(0, edge), dy: (1 - p) * 60 };
+    // letters appear one by one (about 18 per second, at most 70% of the time on screen)
+    case 'typewriter': return { ...base, reveal: Math.min(1, local / Math.min(item.duration * 0.7, Math.max(0.3, item.text.length / 18))) };
+    // overshoots, then settles
+    case 'bounce': { const b = Math.min(1, local / 0.6); return { ...base, scale: Math.max(0.05, 1 - Math.exp(-5 * b) * Math.cos(b * 12)) }; }
+    case 'zoom': return { ...base, alpha: Math.max(0, edge), scale: 1.6 - 0.6 * (1 - (1 - p) * (1 - p)) };
+    case 'rise': return { ...base, alpha: Math.max(0, Math.min(1, local / 0.4, fromEnd / inT)), dy: (1 - Math.min(1, local / 0.4)) ** 2 * 140 };
+    case 'float': return { ...base, dy: Math.sin(local * Math.PI) * 10 };
+    default: return base;
   }
 }
 
 /** Draws all visible texts at time t on a canvas whose size is k × output size. */
 export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, texts: TextItem[], t: number, k: number) {
-  for (const item of texts) {
-    const local = t - item.start;
-    if (local < 0 || local > item.duration) continue;
-    const { alpha, scale, dy } = textAnim(item, local);
+  for (const it of texts) {
+    const local = t - it.start;
+    if (local < 0 || local > it.duration) continue;
+    const item = textAt(it, local);
+    const { alpha, scale, dy, reveal } = textAnim(item, local);
+    const shown = reveal < 1 ? [...item.text].slice(0, Math.ceil([...item.text].length * reveal)).join("") : item.text;
     const size = item.size * k * scale;
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -231,8 +342,16 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const maxW = (SAFE.right - SAFE.left) * OUTPUT.width * k;
-    const lines = item.text.split('\n').flatMap((para) => wrap(ctx, para, maxW));
+    const lines = shown.split('\n').flatMap((para) => wrap(ctx, para, maxW));
     const lh = size * 1.25;
+    const kar = item.karaoke && item.karaoke !== 'none' ? item.karaoke : null;
+    const allWords = lines.join(' ').split(' ');
+    const weights = allWords.map((w) => [...w].length + 1);
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const wordStart = (i: number) => (weights.slice(0, i).reduce((a, b) => a + b, 0) / sum) * item.duration * 0.92;
+    let spoken = 0;
+    while (spoken < allWords.length - 1 && wordStart(spoken + 1) <= local) spoken++;
+    let wordOffset = 0;
     const cx = item.x * OUTPUT.width * k;
     const cy = item.y * OUTPUT.height * k + dy * k - ((lines.length - 1) * lh) / 2;
     lines.forEach((ln, i) => {
@@ -244,8 +363,10 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
         roundRect(ctx, cx - w / 2, y - lh / 2, w, lh, size * 0.25);
       }
       const kw = item.highlightColor && item.keyword ? item.keyword : null;
-      const words = kw ? ln.split(' ') : null;
-      if (!words || !words.some((w) => clean(w) === clean(kw!))) {
+      const words = ln.split(' ');
+      const offset = wordOffset;
+      wordOffset += words.length;
+      if (!kar && !(kw && words.some((w) => clean(w) === clean(kw)))) {
         if (item.stroke) {
           ctx.lineWidth = size * 0.12;
           ctx.lineJoin = 'round';
@@ -256,18 +377,36 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
         ctx.fillText(ln, cx, y);
         return;
       }
-      // word by word, so the key word can have its own colour (right to left for Hebrew)
+      // word by word (right to left for Hebrew): a key word in its own colour, or the spoken word animated
       const rtl = ctx.direction === 'rtl';
       const space = ctx.measureText(' ').width;
       const widths = words.map((w) => ctx.measureText(w).width);
       const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
       let x = rtl ? cx + total / 2 : cx - total / 2;
-      ctx.textAlign = rtl ? 'right' : 'left';
-      words.forEach((w, k) => {
-        if (item.stroke) { ctx.lineWidth = size * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = item.stroke; ctx.strokeText(w, x, y); }
-        ctx.fillStyle = clean(w) === clean(kw!) ? item.highlightColor! : item.color;
-        ctx.fillText(w, x, y);
-        x += (rtl ? -1 : 1) * (widths[k] + space);
+      const hl = item.highlightColor ?? '#ffd84d';
+      words.forEach((w, j) => {
+        const gi = offset + j;
+        const now = kar && gi === spoken, later = kar && gi > spoken;
+        const wx = rtl ? x - widths[j] / 2 : x + widths[j] / 2; // word centre
+        x += (rtl ? -1 : 1) * (widths[j] + space);
+        if (kar === 'reveal' && later) return;
+        ctx.save();
+        ctx.textAlign = 'center';
+        if (kar === 'pop' && now) {
+          const s = 1 + 0.22 * Math.min(1, (local - wordStart(gi)) / 0.12);
+          ctx.translate(wx, y); ctx.scale(s, s); ctx.translate(-wx, -y);
+        }
+        if (kar === 'box' && now) {
+          ctx.fillStyle = hl;
+          roundRect(ctx, wx - widths[j] / 2 - size * 0.14, y - size * 0.62, widths[j] + size * 0.28, size * 1.24, size * 0.2);
+        }
+        if (item.stroke && !(kar === 'box' && now)) { ctx.lineWidth = size * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = item.stroke; ctx.strokeText(w, wx, y); }
+        ctx.fillStyle = kar === 'box' && now ? '#111111'
+          : (kar === 'highlight' || kar === 'pop') && now ? hl
+          : !kar && kw && clean(w) === clean(kw) ? hl
+          : item.color;
+        ctx.fillText(w, wx, y);
+        ctx.restore();
       });
       ctx.textAlign = 'center';
     });

@@ -10,6 +10,7 @@ import { Wave, BeatTicks } from './Wave';
 import type { MediaRef } from '../../../project/types';
 import { dragEdge, trimming } from './drag';
 import { reorder, startReorder, ReorderStrip } from './Reorder';
+import { clipKeyLocal } from '../../../project/keys';
 
 const fmtLen = (s: number) => (s < 10 ? s.toFixed(1) : String(Math.round(s))) + 's';
 
@@ -86,12 +87,12 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           </div>
           <div class="track track-text">
             {p.texts.map((t) => (
-              <Pill key={t.id} kind="text" caption={t.caption} id={t.id} start={t.start} len={t.duration} pps={pps} label={t.text.split('\n')[0] || 'טקסט'} />
+              <Pill key={t.id} kind="text" caption={t.caption} id={t.id} start={t.start} len={t.duration} pps={pps} keys={t.keys?.map((k) => k.t)} label={t.text.split('\n')[0] || 'טקסט'} />
             ))}
           </div>
           {(p.overlays ?? []).length > 0 && <div class="track track-pip">
             {(p.overlays ?? []).map((o) => (
-              <Pill key={o.id} kind="overlay" id={o.id} start={o.start} len={o.out - o.in} pps={pps} label={`שכבה: ${p.media[o.mediaId]?.name ?? ""}`} />
+              <Pill key={o.id} kind="overlay" id={o.id} start={o.start} len={o.out - o.in} pps={pps} keys={o.keys?.map((k) => k.t - o.in)} label={`שכבה: ${p.media[o.mediaId]?.name ?? ""}`} />
             ))}
           </div>}
           <div class="track track-audio">
@@ -208,6 +209,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
         {clip.speed !== 1 && <span class="badge">{clip.speed}x</span>}
         {(clip.muted || clip.volume === 0) && <span class="badge mute">ללא קול</span>}
         {sel && <span class="badge dur">{fmtLen(clipLength(clip))}</span>}
+        {clip.keys?.map((k) => <i key={k.t} class="kf" style={{ left: `${clipKeyLocal(clip, k.t) * pps}px` }} />)}
       </div>
       {sel && <>
         <span class="handle h-in" onPointerDown={(e) => startTrim('in', e as unknown as PointerEvent)} />
@@ -217,7 +219,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   );
 }
 
-function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text' | 'audio' | 'overlay'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean; wave?: { media: MediaRef | undefined; from: number } }) {
+function Pill({ kind, id, start, len, pps, label, caption, wave, keys }: { kind: 'text' | 'audio' | 'overlay'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean; wave?: { media: MediaRef | undefined; from: number }; /** keyframe times, seconds from the item's start */ keys?: number[] }) {
   const sel = selection.value?.kind === kind && selection.value.id === id;
   const [dx, setDx] = useState(0);
 
@@ -282,6 +284,7 @@ function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text
       onClick={(e) => { e.stopPropagation(); if (!sel) select({ kind, id }); }}>
       {wave && <div class="pill-wave"><Wave media={wave.media} from={wave.from} to={wave.from + len} rate={1} pps={pps} height={22} color="rgba(255,255,255,0.45)" /><BeatTicks media={wave.media} from={wave.from} len={len} pps={pps} /></div>}
       <span>{label}</span>
+      {keys?.map((k) => <i key={k} class="kf" style={{ left: `${k * pps}px` }} />)}
       {sel && <>
         <span class="handle p-in" onPointerDown={(e) => startTrim('in', e as unknown as PointerEvent)} />
         <span class="handle p-out" onPointerDown={(e) => startTrim('out', e as unknown as PointerEvent)} />

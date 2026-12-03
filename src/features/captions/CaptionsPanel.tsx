@@ -1,7 +1,7 @@
 // Captions: create them automatically, pick a style for all of them, and fix text or timing one by one.
 import { useRef, useState } from 'preact/hooks';
 import { project, change, live } from '../../project/store';
-import { uid, type TextItem } from '../../project/types';
+import { uid, type Karaoke, type TextItem } from '../../project/types';
 import { FONTS } from '../../engine/look';
 import { panel, say } from '../../apps/editor/state';
 import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
@@ -24,6 +24,10 @@ const STYLES: { id: string; label: string; style: Style }[] = [
   { id: 'yellow', label: 'צהוב', style: { font: FONTS[3].family, size: 80, color: '#ffd84d', stroke: '#000000', background: null, bold: false, anim: 'pop' } },
   { id: 'box', label: 'בתוך מלבן', style: { font: FONTS[1].family, size: 64, color: '#ffffff', stroke: null, background: 'rgba(0,0,0,0.6)', bold: true, anim: 'none' } },
   { id: 'clean', label: 'נקי', style: { font: FONTS[2].family, size: 66, color: '#ffffff', stroke: null, background: null, bold: true, anim: 'fade' } },
+];
+const KARAOKE: { id: Karaoke; label: string }[] = [
+  { id: 'none', label: 'בלי' }, { id: 'highlight', label: 'המילה נצבעת' }, { id: 'pop', label: 'המילה קופצת' },
+  { id: 'box', label: 'מלבן על המילה' }, { id: 'reveal', label: 'מילה אחרי מילה' },
 ];
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'auto', label: 'זיהוי אוטומטי' }, { id: 'he', label: 'עברית' }, { id: 'en', label: 'אנגלית' }, { id: 'es', label: 'ספרדית' },
@@ -55,7 +59,7 @@ export function CaptionsPanel() {
       const y = first?.y ?? 0.7;
       change((p) => {
         p.texts = p.texts.filter((t) => !t.caption);
-        for (const s of segs) p.texts.push({ id: uid(), text: s.text, start: s.start, duration: s.end - s.start, x: 0.44, y, caption: true, ...style, keyword: s.keyword, highlightColor: first?.highlightColor ?? null });
+        for (const s of segs) p.texts.push({ id: uid(), text: s.text, start: s.start, duration: s.end - s.start, x: 0.44, y, caption: true, ...style, keyword: s.keyword, highlightColor: first?.highlightColor ?? null, karaoke: first?.karaoke });
       });
       setStatus(null);
       say(`נוספו ${segs.length} כתוביות. אפשר לתקן כל אחת ברשימה.`);
@@ -137,6 +141,8 @@ export function CaptionsPanel() {
           })}>
           {first.highlightColor ? 'מילת המפתח מודגשת בצבע' : 'הדגשת מילת מפתח בכל כתובית'}
         </button>
+        <p class="field-label">אנימציה של מילה אחרי מילה, בקצב הדיבור</p>
+        <Chips items={KARAOKE} value={first.karaoke ?? 'none'} onPick={(v) => change((p) => { for (const t of p.texts) if (t.caption) t.karaoke = v; })} />
 
         <p class="field-label">{list.length} כתוביות. לחץ על זמן כדי לקפוץ אליו.</p>
         <ul class="cap-list">

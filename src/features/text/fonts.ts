@@ -6,6 +6,22 @@ import '@fontsource-variable/assistant/wght.css';
 import '@fontsource/secular-one/400.css';
 import '@fontsource/suez-one/400.css';
 import '@fontsource/karantina/700.css';
+// more free (OFL) fonts: TikTok-style display faces with Hebrew, and English display faces
+import '@fontsource/rubik-bubbles/400.css';
+import '@fontsource/rubik-glitch/400.css';
+import '@fontsource/rubik-wet-paint/400.css';
+import '@fontsource/rubik-spray-paint/400.css';
+import '@fontsource/amatic-sc/700.css';
+import '@fontsource/varela-round/400.css';
+import '@fontsource-variable/frank-ruhl-libre/wght.css';
+import '@fontsource/bellefair/400.css';
+import '@fontsource-variable/playpen-sans-hebrew/wght.css';
+import '@fontsource/bebas-neue/400.css';
+import '@fontsource/anton/400.css';
+import '@fontsource-variable/montserrat/wght.css';
+import '@fontsource/pacifico/400.css';
+import '@fontsource/permanent-marker/400.css';
+import '@fontsource/bangers/400.css';
 
 const KEY = 'fonts:custom';
 export const customFonts = signal<{ family: string; label: string }[]>([]);
@@ -50,6 +66,6 @@ export function addCustomFont(): Promise<boolean> {
 }
 
 /** Waits until a font family is ready to draw on a canvas. */
-export async function ensureFont(family: string, bold: boolean) {
-  try { await document.fonts.load(`${bold ? 700 : 400} 40px "${family}"`); } catch { /* ignore */ }
+export async function ensureFont(family: string, bold: boolean, text = "") {
+  try { await document.fonts.load(`${bold ? 700 : 400} 40px "${family}"`, `אבג abc ${text}`); } catch { /* ignore */ }
 }

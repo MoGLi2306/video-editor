@@ -1,3 +1,4 @@
+import type { ClipKey, LayerKey, TextKey } from './keys';
 // The edit plan: the single source of truth. Manual edits, AI and chat all change this JSON.
 // Times are in seconds. Source files are never modified.
 
@@ -35,14 +36,15 @@ export interface MediaRef {
   stored: boolean;
 }
 
-export type FilterId = 'none' | 'vivid' | 'warm' | 'cool' | 'mono' | 'film' | 'fade';
-export type TransitionId = 'none' | 'fade-black' | 'flash' | 'zoom' | 'blur';
-export type TextAnim = 'none' | 'fade' | 'pop' | 'slide';
+export type FilterId = 'none' | 'vivid' | 'warm' | 'cool' | 'mono' | 'film' | 'fade' | 'noir' | 'vintage' | 'sunset' | 'ice' | 'drama' | 'pastel' | 'cyber' | 'golden';
+export type TransitionId = 'none' | 'fade-black' | 'flash' | 'zoom' | 'blur' | 'fade-white' | 'whip' | 'spin' | 'glitch' | 'zoom-blur' | 'shake' | 'slide-up';
+export type Karaoke = 'none' | 'highlight' | 'pop' | 'box' | 'reveal';
+export type TextAnim = 'none' | 'fade' | 'pop' | 'slide' | 'typewriter' | 'bounce' | 'zoom' | 'rise' | 'float';
 export type MotionId = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'ken-burns';
 export type RampId = 'none' | 'montage' | 'hero' | 'bullet' | 'flash-in';
 export type VoiceFx = 'none' | 'clean' | 'radio' | 'echo' | 'hall';
 export interface Adjust { brightness: number; contrast: number; saturation: number; warmth: number }
-export type EffectId = 'none' | 'shake' | 'punch' | 'vhs' | 'vignette' | 'blur-bg';
+export type EffectId = 'none' | 'shake' | 'punch' | 'vhs' | 'vignette' | 'blur-bg' | 'glitch' | 'grain' | 'leak' | 'pulse' | 'flicker' | 'cinema';
 
 export interface Clip {
   id: string;
@@ -75,6 +77,8 @@ export interface Clip {
   flip?: boolean;
   /** A held still frame of the source at `in`, lasting this many seconds. */
   freeze?: number;
+  /** Keyframes of the framing (position and zoom), key times in source seconds. */
+  keys?: ClipKey[];
   /** Voice effect on the clip's own sound (e.g. clean up a windy vlog). */
   voice?: VoiceFx;
 }
@@ -99,6 +103,10 @@ export interface TextItem {
   /** One word to draw in highlightColor (captions: the key word). */
   keyword?: string;
   highlightColor?: string | null;
+  /** Word by word, timed to the speech: the spoken word lights up, pops, gets a box, or words appear one by one. */
+  karaoke?: Karaoke;
+  /** Keyframes of position and size, key times in seconds from the text's start. */
+  keys?: TextKey[];
 }
 
 export interface AudioItem {
@@ -118,6 +126,9 @@ export interface AudioItem {
 }
 
 /** A video or photo shown on top of the main video (picture-in-picture). */
+export type MaskId = 'none' | 'circle' | 'heart' | 'star' | 'rect' | 'fade-top' | 'fade-bottom';
+export type BlendId = 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'darken' | 'difference' | 'color-dodge';
+
 export interface Overlay {
   id: string;
   mediaId: string;
@@ -130,6 +141,15 @@ export interface Overlay {
   scale: number;
   round: boolean;
   border: boolean;
+  /** Shape the layer is cut to, how it mixes with the video below, see-through (0..1), and a colour to remove (green screen). */
+  mask?: MaskId;
+  blend?: BlendId;
+  opacity?: number;
+  key?: { color: string; amount: number } | null;
+  /** Keyframes of position, size and see-through, key times in source seconds. */
+  keys?: LayerKey[];
+  /** Remove the background behind the person (on-device model). */
+  cutout?: boolean;
 }
 
 export interface Project {

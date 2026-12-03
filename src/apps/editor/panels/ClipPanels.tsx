@@ -5,6 +5,8 @@ import { VOICE_FX } from '../../../engine/voicefx';
 import { MOTION_LIST } from '../../../engine/look';
 import { selection } from '../state';
 import { Sheet, Slider, Chips } from '../ui/Sheet';
+import { autoReframe, clipLocal } from '../clip-actions';
+import { clipKeyTime, clipNow, setKeyed } from '../../../project/keys';
 
 function useClip(): Clip | undefined {
   const s = selection.value;
@@ -78,18 +80,23 @@ export function FramePanel() {
   if (!c) return null;
   const m = project.value.media[c.mediaId];
   const landscape = m && m.width > m.height;
+  const local = clipLocal(c.id);
+  const fr = clipNow(c, local);
+  const setFrame = (patch: Partial<Clip["frame"]>) => edit(c.id, (x) => setKeyed(x, clipKeyTime(x, local), clipNow(x, local), patch, (pt) => Object.assign(x.frame, pt)));
   return (
     <Sheet title="מסגור" help="בוחר איזה חלק מהתמונה יופיע במסך של הטלפון (9:16). שימושי במיוחד בקליפ שצולם לרוחב.">
-      <Slider label="ימינה / שמאלה" value={c.frame.x} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
-        onInput={(v) => edit(c.id, (x) => (x.frame.x = v))} />
-      {!landscape && <Slider label="למעלה / למטה" value={c.frame.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
-        onInput={(v) => edit(c.id, (x) => (x.frame.y = v))} />}
-      <Slider label="זום" value={c.frame.zoom} min={1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}x`}
-        onInput={(v) => edit(c.id, (x) => (x.frame.zoom = v))} />
-      {landscape && c.frame.zoom > 1 && <Slider label="למעלה / למטה" value={c.frame.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
-        onInput={(v) => edit(c.id, (x) => (x.frame.y = v))} />}
-      <button class="toggle" onClick={() => change((p) => { p.clips.find((x) => x.id === c.id)!.frame = { x: 0.5, y: 0.5, zoom: 1 }; })}>
-        חזרה למרכז
+      <button class="toggle" onClick={() => void autoReframe()}>מסגור חכם: עקוב אחרי הפנים</button>
+      {!!c.keys?.length && <p class="note">יש {c.keys.length} נקודות תנועה. שינוי כאן נשמר בנקודה שבמקום הסמן (או יוצר אחת חדשה).</p>}
+      <Slider label="ימינה / שמאלה" value={fr.x} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => setFrame({ x: v })} />
+      {!landscape && <Slider label="למעלה / למטה" value={fr.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => setFrame({ y: v })} />}
+      <Slider label="זום" value={fr.zoom} min={1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}x`}
+        onInput={(v) => setFrame({ zoom: v })} />
+      {landscape && fr.zoom > 1 && <Slider label="למעלה / למטה" value={fr.y} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`}
+        onInput={(v) => setFrame({ y: v })} />}
+      <button class="toggle" onClick={() => change((p) => { const x = p.clips.find((q) => q.id === c.id)!; x.frame = { x: 0.5, y: 0.5, zoom: 1 }; x.keys = undefined; })}>
+        {c.keys?.length ? "חזרה למרכז (מוחק את נקודות התנועה)" : "חזרה למרכז"}
       </button>
     </Sheet>
   );

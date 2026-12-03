@@ -2,7 +2,7 @@
 import { OUTPUT } from '../../project/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, saveNow } from '../../project/store';
-import { renderProject } from '../../engine/render';
+import { canExport4K, renderProject } from '../../engine/render';
 import { panel } from '../../apps/editor/state';
 import { player } from '../../apps/editor/preview/player';
 import { Icon } from '../../apps/editor/ui/icons';
@@ -16,6 +16,8 @@ export function ExportPanel() {
   const [withMusic, setWithMusic] = useState(true);
   const [fps, setFps] = useState<30 | 60>(30);
   const [best, setBest] = useState(false);
+  const [res, setRes] = useState<1 | 2>(1);
+  const [has4K, setHas4K] = useState(false);
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -25,6 +27,7 @@ export function ExportPanel() {
   const wake = useRef<WakeLockSentinel | null>(null);
   const hasMusic = project.value.audio.some((a) => a.kind === 'music');
 
+  useEffect(() => { void canExport4K(fps).then((ok) => { setHas4K(ok); if (!ok) setRes(1); }); }, [fps]);
   useEffect(() => () => { abort.current?.abort(); void wake.current?.release(); if (url) URL.revokeObjectURL(url); }, []);
 
   async function start() {
@@ -37,9 +40,9 @@ export function ExportPanel() {
     try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
     const t0 = performance.now();
     try {
-      for (const t of project.value.texts) await ensureFont(t.font, t.bold);
+      for (const t of project.value.texts) await ensureFont(t.font, t.bold, t.text);
       const out = await renderProject(project.value, {
-        withMusic, fps, best, signal: abort.current.signal,
+        withMusic, fps, best, scale: res, signal: abort.current.signal,
         onProgress: (p, l) => { setProgress(p); setLabel(l); },
       });
       setFile(out);
@@ -77,7 +80,12 @@ export function ExportPanel() {
       </header>
       <div class="sheet-body">
         {phase === 'setup' && <>
-          <p class="note">הסרטון יישמר ב-{OUTPUT.width}x{OUTPUT.height}. אפשר לשנות צורה בכלי "פורמט".</p>
+          <p class="note">הסרטון יישמר ב-{OUTPUT.width * res}x{OUTPUT.height * res}. אפשר לשנות צורה בכלי "פורמט".</p>
+          <p class="field-label">רזולוציה</p>
+          <div class="chips">
+            <button class={`chip ${res === 1 ? 'on' : ''}`} onClick={() => setRes(1)}>1080p (מומלץ לרשתות)</button>
+            <button class={`chip ${res === 2 ? 'on' : ''}`} disabled={!has4K} onClick={() => setRes(2)}>{has4K ? '4K (איטי יותר, קובץ גדול)' : '4K (המכשיר לא תומך)'}</button>
+          </div>
           <p class="field-label">פריימים לשנייה</p>
           <div class="chips">
             <button class={`chip ${fps === 30 ? 'on' : ''}`} onClick={() => setFps(30)}>30 (מהיר יותר)</button>

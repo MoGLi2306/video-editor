@@ -35,6 +35,11 @@ const P: Record<string, string> = {
   sfx: 'M4 10v4h3l5 4V6L7 10zM16 8l4-3M16 12h5M16 16l4 3',
   mirror: 'M12 3v18M9 7L4 17h5zM15 7l5 10h-5z',
   replace: 'M4 8h12l-3-3M20 16H8l3 3',
+  reverse: 'M20 8H7l4-4M7 8l4 4M4 16h13l-4-4M17 16l-4 4',
+  template: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  keyframe: 'M12 4l6 8-6 8-6-8zM12 9v6',
+  denoise: 'M4 12h2l2-5 2 10 2-5h1M16 7l4 4M20 7l-4 4M15 17h6',
+  extract: 'M3 6h18v6H3zM6 16v2M9 15v4M12 14v6M15 15v4M18 16v2',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {

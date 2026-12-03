@@ -40,7 +40,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(14);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(15);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -747,5 +747,68 @@ test('move a clip by long-press (clips become squares), split from the main tool
   await page.mouse.up();
   await expect(page.locator('.reorder')).toHaveCount(0);
   expect(await widths()).toEqual([before[2], before[0], before[1]]);
+  expect(errors).toEqual([]);
+});
+
+test('pro tools: reverse, keyframes, extract sound, noise reduction, layer mask and green screen, templates, 4K export', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP) || !existsSync(`${FIX}/photo.png`), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  const tool = (name: string) => page.locator('.tool', { hasText: name }).first();
+  const toast = page.locator('.toast');
+
+  // reverse the first clip (made on the phone as a new file)
+  await page.locator('.clip').first().dispatchEvent('click');
+  await tool('הפוך').click();
+  await expect(toast).toContainText('הפוך', { timeout: 30_000 });
+  // a keyframe at the playhead shows as a diamond on the clip
+  await tool('קייפריים').click();
+  await expect(toast).toContainText('נוספה נקודת תנועה');
+  await expect(page.locator('.clip .kf')).toHaveCount(1);
+  // the framing screen offers smart framing and says edits go into keyframes
+  await tool('מסגור').click();
+  await expect(page.locator('.sheet')).toContainText('נקודות תנועה');
+  await expect(page.locator('.toggle', { hasText: 'מסגור חכם' })).toBeVisible();
+  await page.locator('.done').click();
+  // pull the sound out to its own track, then clean it
+  await tool('חילוץ קול').click();
+  await expect(page.locator('.pill-audio')).toHaveCount(1);
+  await tool('הפחתת רעשים').click();
+  await expect(toast).toContainText('נוקו', { timeout: 20_000 });
+  await page.locator('.tool.back').click();
+
+  // photo layer: green screen, circle mask, blend
+  const chooser = page.waitForEvent('filechooser');
+  await tool('שכבה').click();
+  await (await chooser).setFiles(`${FIX}/photo.png`);
+  await expect(page.locator('.pill-overlay')).toHaveCount(1, { timeout: 20_000 });
+  await tool('גודל ומיקום').click();
+  await page.locator('.chip', { hasText: 'ירוק' }).click();
+  await expect(page.locator('.slider', { hasText: 'עוצמת ההסרה' })).toBeVisible();
+  await page.locator('.chip', { hasText: 'עיגול' }).click();
+  await page.locator('.chip', { hasText: 'הבהרה' }).click();
+  await expect(page.locator('.toggle', { hasText: 'הסרת רקע' })).toBeVisible();
+  await page.locator('.done').click();
+  await page.locator('.tool.back').click();
+
+  // a template styles the whole video in one step, one undo takes it back
+  await tool('תבניות').click();
+  await page.locator('.sheet .text-field').fill('בדיקה');
+  await page.locator('.tpl', { hasText: 'קולנועי' }).click();
+  await expect(toast).toContainText('הוחלה התבנית');
+  await page.locator('.done').click();
+
+  // export in 4K when the device can encode it
+  await page.locator('.export-btn').click();
+  const k4 = page.locator('.chip', { hasText: '4K' });
+  await expect(k4).toBeVisible();
+  if (await k4.isEnabled()) {
+    await k4.click();
+    await expect(page.locator('.export .note').first()).toContainText('2160x3840');
+  }
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 180_000 });
   expect(errors).toEqual([]);
 });

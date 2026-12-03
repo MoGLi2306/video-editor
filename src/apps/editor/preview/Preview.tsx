@@ -5,6 +5,8 @@ import { clipAt, clipLength, OUTPUT, isFit } from '../../../project/types';
 import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
 import { bitmap, objectUrl } from '../../../engine/library';
+import { cutoutOn, drawLayer, enableCutout, isFancy } from '../../../engine/layer';
+import { layerAt, placeText, textAt } from '../../../project/keys';
 import { selection, select } from '../state';
 import { fmtTime } from '../ui/format';
 
@@ -15,6 +17,7 @@ export function Preview() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const bg = useRef<HTMLCanvasElement>(null);
   const pip = useRef<HTMLVideoElement>(null);
+  const layerCv = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, ImageBitmap | 'loading'>());
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const snap = useRef({ x: false, y: false });
@@ -26,10 +29,10 @@ export function Preview() {
     ro.observe(stage.current!);
     // when paused, repaint once the video actually has the frame (needed for the blurred background)
     const repaint = () => { if (!playing.value) paint(time.value); };
-    for (const v of [a.current!, b.current!]) { v.addEventListener('seeked', repaint); v.addEventListener('loadeddata', repaint); }
+    for (const v of [a.current!, b.current!, pip.current!]) { v.addEventListener('seeked', repaint); v.addEventListener('loadeddata', repaint); }
     return () => {
       ro.disconnect();
-      for (const v of [a.current, b.current]) { v?.removeEventListener('seeked', repaint); v?.removeEventListener('loadeddata', repaint); }
+      for (const v of [a.current, b.current, pip.current]) { v?.removeEventListener('seeked', repaint); v?.removeEventListener('loadeddata', repaint); }
     };
   }, []);
 
@@ -72,8 +75,9 @@ export function Preview() {
       }
       const fx = effectMotion(at.clip.effect, at.local);
       st.style.setProperty('--zoom', String(tr.zoom * fx.zoom));
-      st.style.setProperty('--dx', `${fx.dx * k}px`);
-      st.style.setProperty('--dy', `${fx.dy * k}px`);
+      st.style.setProperty('--dx', `${fx.dx * k + tr.dx * W}px`);
+      st.style.setProperty('--dy', `${fx.dy * k + tr.dy * H}px`);
+      st.style.setProperty('--rot', `${tr.rotate}deg`);
       st.style.setProperty('--flip', at.clip.flip ? '-1' : '1');
     }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -83,7 +87,7 @@ export function Preview() {
     g.clearRect(0, 0, W, H);
     if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (at) drawEffectOverlay(g, at.clip.effect, t, W, H);
-    paintLayers(g, t, W, H, k);
+    paintLayers(g, t, W, H, k, dpr);
     drawTexts(g, p.texts, t, k);
     const sel = selection.value;
     if (drag.current && (snap.current.x || snap.current.y)) {
@@ -101,20 +105,31 @@ export function Preview() {
   }
 
   /** Picture-in-picture: photos are drawn on the overlay canvas, a video layer uses its own <video>. */
-  function paintLayers(g: CanvasRenderingContext2D, t: number, W: number, H: number, k: number) {
+  function paintLayers(g: CanvasRenderingContext2D, t: number, W: number, H: number, k: number, dpr: number) {
+    const lc = layerCv.current!;
+    if (lc.width !== Math.round(W * dpr)) { lc.width = Math.round(W * dpr); lc.height = Math.round(H * dpr); }
+    const lg = lc.getContext('2d')!;
+    lg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lg.clearRect(0, 0, W, H);
+    let blend = 'normal';
     const p = project.value;
     const pv = pip.current!;
     let videoShown = false;
-    for (const o of p.overlays ?? []) {
+    for (const o0 of p.overlays ?? []) {
+      const o = layerAt(o0, t - o0.start);
+      if (o.cutout && !cutoutOn()) void enableCutout().then(() => paint(time.value), () => {});
       const m = p.media[o.mediaId];
       if (!m || t < o.start || t >= o.start + (o.out - o.in)) continue;
       const rect = overlayRect(o, m.width, m.height, W, H);
       if (m.kind === 'image') {
         const got = images.current.get(m.id);
-        if (got && got !== 'loading') drawOverlay(g, (x, y, w, h) => g.drawImage(got, x, y, w, h), rect, o.border, k);
+        if (got && got !== 'loading') {
+          if (isFancy(o)) { drawLayer(lg, got, rect, o, k); blend = o.blend ?? 'normal'; } else drawOverlay(g, (x, y, w, h) => g.drawImage(got, x, y, w, h), rect, o.border, k);
+        }
         else if (!got) {
-          images.current.set(m.id, 'loading');
-          void bitmap(m.id)?.then((b) => { images.current.set(m.id, b); paint(time.value); });
+          // the file may not be restored yet after reopening the app: try again on a later paint
+          const load = bitmap(m.id);
+          if (load) { images.current.set(m.id, 'loading'); void load.then((b) => { images.current.set(m.id, b); paint(time.value); }, () => images.current.delete(m.id)); }
         }
       } else if (!videoShown) {
         videoShown = true;
@@ -129,9 +144,14 @@ export function Preview() {
           borderRadius: `${rect.r}px`, outline: o.border ? `${Math.max(1, 6 * k)}px solid #fff` : 'none',
         });
         pv.hidden = false;
+        // masks, green screen and blends are drawn on the layer canvas from this video (which stays invisible)
+        const fancy = isFancy(o);
+        pv.style.opacity = fancy ? '0' : '';
+        if (fancy && pv.readyState >= 2) { drawLayer(lg, pv, rect, o, k); blend = o.blend ?? 'normal'; }
       }
     }
     if (!videoShown && !pv.hidden) { pv.pause(); pv.hidden = true; }
+    lc.style.mixBlendMode = blend;
   }
 
   // Drag a visible text to move it.
@@ -140,11 +160,12 @@ export function Preview() {
     const r = st.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
     const t = time.value;
+    const shown = (tx: (typeof project.value.texts)[number]) => textAt(tx, t - tx.start);
     const hit = [...project.value.texts].reverse().find((tx) =>
-      t >= tx.start && t <= tx.start + tx.duration && Math.abs(tx.x - x) < 0.3 && Math.abs(tx.y - y) < (tx.size / OUTPUT.height) * 1.2);
+      t >= tx.start && t <= tx.start + tx.duration && Math.abs(shown(tx).x - x) < 0.3 && Math.abs(shown(tx).y - y) < (shown(tx).size / OUTPUT.height) * 1.2);
     if (hit) {
       select({ kind: 'text', id: hit.id });
-      drag.current = { id: hit.id, dx: hit.x - x, dy: hit.y - y };
+      drag.current = { id: hit.id, dx: shown(hit).x - x, dy: shown(hit).y - y };
       st.setPointerCapture(e.pointerId);
     } else if (!playing.value) player.toggle();
     else player.pause();
@@ -159,8 +180,7 @@ export function Preview() {
       // snap to the centre lines (and the TikTok-safe middle), with a guide while snapped
       const sx = Math.abs(x - 0.5) < 0.025, sy = Math.abs(y - 0.5) < 0.02;
       snap.current = { x: sx, y: sy };
-      tx.x = sx ? 0.5 : clamp(x, SAFE.left, SAFE.right);
-      tx.y = sy ? 0.5 : clamp(y, SAFE.top, SAFE.bottom);
+      placeText(tx, time.value - tx.start, { x: sx ? 0.5 : clamp(x, SAFE.left, SAFE.right), y: sy ? 0.5 : clamp(y, SAFE.top, SAFE.bottom) });
       paint(time.value);
     }
   }
@@ -170,7 +190,7 @@ export function Preview() {
     drag.current = null;
     snap.current = { x: false, y: false };
     const tx = project.value.texts.find((q) => q.id === d.id);
-    if (tx) { const { x, y } = tx; change((p) => { const q = p.texts.find((z) => z.id === d.id)!; q.x = x; q.y = y; }); }
+    if (tx) { const local = time.value - tx.start; const { x, y } = textAt(tx, local); change((p) => { placeText(p.texts.find((z) => z.id === d.id)!, local, { x, y }); }); }
   }
 
   const empty = project.value.clips.length === 0;
@@ -183,6 +203,7 @@ export function Preview() {
           <video ref={b} playsInline muted={false} />
         </div>
         <video ref={pip} class="stage-pip" playsInline muted hidden />
+        <canvas ref={layerCv} class="stage-overlay stage-layers" />
         <canvas ref={canvas} class="stage-overlay" />
         {empty && <p class="stage-empty">הוסף קליפים כדי להתחיל</p>}
       </div>

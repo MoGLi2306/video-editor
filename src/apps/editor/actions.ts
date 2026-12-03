@@ -92,7 +92,10 @@ export function splitAtPlayhead() {
       const i = list.findIndex((x) => x.id === s.id);
       const a = list[i];
       const b = { ...structuredClone(a), id: newId, start: t };
-      if ('duration' in a && 'duration' in b) { a.duration = local; b.duration = len - local; }
+      if ('duration' in a && 'duration' in b) {
+        a.duration = local; b.duration = len - local;
+        if (b.keys) b.keys = b.keys.map((k) => ({ ...k, t: k.t - local })); // text keys count from the text's start
+      }
       else if ('in' in a && 'in' in b) { a.out = a.in + local; b.in = a.in + local; }
       list.splice(i + 1, 0, b);
     });

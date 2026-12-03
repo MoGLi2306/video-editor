@@ -5,6 +5,8 @@ import { FONTS } from '../../engine/look';
 import { selection, say } from '../../apps/editor/state';
 import { Sheet, Slider, Chips } from '../../apps/editor/ui/Sheet';
 import { addCustomFont, customFonts } from './fonts';
+import { placeText, textNow } from '../../project/keys';
+import { time } from '../../apps/editor/preview/player';
 
 function useText(): TextItem | undefined {
   const s = selection.value;
@@ -47,8 +49,8 @@ export function TextStylePanel() {
         ))}
         <button class="chip" onClick={() => void addCustomFont().then((ok) => ok && say('הפונט נוסף'))}>+ פונט משלי</button>
       </div>
-      <Slider label="גודל" value={t.size} min={28} max={220} step={2} format={(v) => String(v)}
-        onInput={(v) => edit(t.id, (x) => (x.size = v))} />
+      <Slider label="גודל" value={textNow(t, time.value - t.start).size} min={28} max={220} step={2} format={(v) => String(v)}
+        onInput={(v) => edit(t.id, (x) => placeText(x, time.value - x.start, { size: v }))} />
       <p class="field-label">צבע</p>
       <div class="swatches">
         {COLORS.map((c) => (
@@ -69,6 +71,7 @@ export function TextStylePanel() {
 
 const ANIMS: { id: TextAnim; label: string }[] = [
   { id: 'none', label: 'ללא' }, { id: 'pop', label: 'קפיצה' }, { id: 'fade', label: 'דהייה' }, { id: 'slide', label: 'החלקה' },
+  { id: 'typewriter', label: 'מכונת כתיבה' }, { id: 'bounce', label: 'הקפצה' }, { id: 'zoom', label: 'זום' }, { id: 'rise', label: 'עלייה' }, { id: 'float', label: 'ריחוף' },
 ];
 
 export function TextAnimPanel() {

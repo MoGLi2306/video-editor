@@ -11,10 +11,12 @@ import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTex
 
 let blurCanvas: OffscreenCanvas | null = null;
 import { opfsWritable } from './storage';
+import { drawLayer, enableCutout, isFancy } from './layer';
+import { layerAt } from '../project/keys';
 import { prepareAac } from './export';
 import { connectFx, type VoiceFx } from './voicefx';
 
-export interface RenderOptions { withMusic: boolean; onProgress: (p: number, label: string) => void; signal: AbortSignal; fps?: 30 | 60; best?: boolean }
+export interface RenderOptions { withMusic: boolean; onProgress: (p: number, label: string) => void; signal: AbortSignal; fps?: 30 | 60; best?: boolean; /** 2 = 4K (everything is drawn at 1080 coordinates, scaled up) */ scale?: 1 | 2 }
 /** Frame rate of the export being made (30 or 60). */
 let FPS: number = OUTPUT.fps;
 const SR = 48000;
@@ -157,7 +159,8 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
   const target = fh ? new StreamTarget(fh.writable as unknown as WritableStream<StreamTargetChunk>, { chunked: true }) : buffer!;
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: fh ? false : 'in-memory' }), target });
 
-  const canvas = new OffscreenCanvas(OUTPUT.width, OUTPUT.height);
+  const K = opts.scale ?? 1;
+  const canvas = new OffscreenCanvas(OUTPUT.width * K, OUTPUT.height * K);
   const g = canvas.getContext('2d')!;
   const video = new CanvasSource(canvas, { codec: 'avc', quality, keyFrameInterval: 2 });
   output.addVideoTrack(video, { frameRate: FPS });
@@ -174,6 +177,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
     const cuts = cutsOf(p.clips, starts);
     const total = Math.round(duration * FPS);
     let frame = 0;
+    if (p.overlays?.some((o) => o.cutout)) { onProgress(0, 'טוען את הסרת הרקע…'); await enableCutout(); }
     layers = await openLayers(p, total);
     for (let i = 0; i < p.clips.length; i++) {
       const c = p.clips[i];
@@ -198,13 +202,19 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
           const t = frame / FPS;
           const tr = transitionAt(t, cuts);
           const r = sourceRect(m.width, m.height, frameAt(c, (t - starts[i]) / len));
+          g.setTransform(K, 0, 0, K, 0, 0);
           g.save();
           g.fillStyle = '#000';
           g.fillRect(0, 0, OUTPUT.width, OUTPUT.height);
           if (sample) {
             const fx = effectMotion(c.effect, t - starts[i]);
             const zoom = tr.zoom * fx.zoom;
-            g.translate(fx.dx, fx.dy);
+            g.translate(fx.dx + tr.dx * OUTPUT.width, fx.dy + tr.dy * OUTPUT.height);
+            if (tr.rotate) {
+              g.translate(OUTPUT.width / 2, OUTPUT.height / 2);
+              g.rotate((tr.rotate * Math.PI) / 180);
+              g.translate(-OUTPUT.width / 2, -OUTPUT.height / 2);
+            }
             if (c.flip) { g.translate(OUTPUT.width, 0); g.scale(-1, 1); }
             if (zoom !== 1) {
               g.translate(OUTPUT.width / 2, OUTPUT.height / 2);
@@ -293,12 +303,13 @@ async function openLayers(p: Project, total: number): Promise<Layer[]> {
 async function drawLayers(g: OffscreenCanvasRenderingContext2D, ls: Layer[], frame: number) {
   for (const l of ls) {
     if (frame < l.f0 || frame >= l.f1) continue;
-    const rect = overlayRect(l.o, l.w, l.h, OUTPUT.width, OUTPUT.height);
-    if (l.img) { drawOverlay(g, (x, y, w, h) => g.drawImage(l.img!, x, y, w, h), rect, l.o.border, 1); continue; }
+    const o = layerAt(l.o, frame / FPS - l.o.start);
+    const rect = overlayRect(o, l.w, l.h, OUTPUT.width, OUTPUT.height);
+    if (l.img) { if (isFancy(o)) drawLayer(g, l.img, rect, o, 1); else drawOverlay(g, (x, y, w, h) => g.drawImage(l.img!, x, y, w, h), rect, o.border, 1); continue; }
     const next = (await l.gen!.next()).value ?? null;
     if (next !== l.cur) { l.cur?.close(); l.cur = next; }
     const s = l.cur;
-    if (s) drawOverlay(g, (x, y, w, h) => s.draw(g, x, y, w, h), rect, l.o.border, 1);
+    if (s) { if (isFancy(o)) drawLayer(g, s, rect, o, 1); else drawOverlay(g, (x, y, w, h) => s.draw(g, x, y, w, h), rect, o.border, 1); }
   }
 }
 
@@ -312,4 +323,13 @@ function fxBus(ctx: OfflineAudioContext, dest: AudioNode, fx: VoiceFx | undefine
   const bus = ctx.createGain();
   connectFx(ctx, bus, dest, fx);
   return bus;
+}
+
+/** True when this phone can encode a 4K (2x) H.264 video of the current shape. */
+export async function canExport4K(fps: number): Promise<boolean> {
+  if (typeof VideoEncoder === 'undefined') return false;
+  try {
+    const r = await VideoEncoder.isConfigSupported({ codec: 'avc1.640033', width: OUTPUT.width * 2, height: OUTPUT.height * 2, bitrate: 40_000_000, framerate: fps });
+    return !!r.supported;
+  } catch { return false; }
 }
