@@ -7,9 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node tests/unit/ramp.test.ts && playwright test",
+    "test": "npm run test:unit && playwright test",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node tests/unit/ramp.test.ts"
+    "test:unit": "node tests/unit/ramp.test.ts && node tests/unit/beats.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/assistant": "5.3.0",

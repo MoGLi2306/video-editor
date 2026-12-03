@@ -28,6 +28,9 @@ const P: Record<string, string> = {
   motion: 'M4 12h10M10 8l4 4-4 4M17 5v14M20 8v8',
   sparkle: 'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
   layer: 'M3 5h13v10H3zM10 11h11v8H10z',
+  adjust: 'M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4',
+  silence: 'M3 12h3l2-5 2 10 2-5h2M16 9l5 6M21 9l-5 6',
+  beat: 'M4 18V9M9 18V5M14 18v-6M19 18V8M3 21h18',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {

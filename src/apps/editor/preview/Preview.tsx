@@ -50,7 +50,7 @@ export function Preview() {
       const b = bg.current!;
       if (m) {
         const r = sourceRect(m.width, m.height, frameAt(at.clip, at.local / Math.max(0.001, clipLength(at.clip))));
-        const filter = cssFilter(at.clip.filter, at.clip.filterAmount, tr.blurPx * k);
+        const filter = cssFilter(at.clip.filter, at.clip.filterAmount, tr.blurPx * k, at.clip.adjust);
         if (at.clip.effect === 'blur-bg') {
           // whole picture in front, a blurred enlarged copy behind (same shrink-and-enlarge trick as the export)
           const box = containRect(m.width, m.height, W, H);

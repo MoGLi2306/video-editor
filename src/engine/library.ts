@@ -1,9 +1,10 @@
 // Media library: imported files, their copies in app storage (OPFS) and timeline thumbnails.
-import { CanvasSink } from 'mediabunny';
+import { CanvasSink, AudioBufferSink } from 'mediabunny';
 import { signal } from '@preact/signals';
 import { openInput } from './input';
 import { probe } from './probe';
 import type { MediaRef } from '../project/types';
+import { detectBeats, type Beats } from './beats';
 
 const files = new Map<string, Blob>();
 const urls = new Map<string, string>();
@@ -201,6 +202,58 @@ export async function relink(m: MediaRef, file: File): Promise<boolean> {
   libraryVersion.value++;
   void store(m.id, file);
   return true;
+}
+
+// ---------- audio waveform (loudness peaks for the timeline) ----------
+export const WAVE_STEP = 0.05; // seconds per peak
+const waves = new Map<string, Promise<Float32Array>>();
+
+/** Peak loudness (0..1) every 50ms of the file's sound. Cached; one file at a time. */
+export function waveform(m: MediaRef): Promise<Float32Array> {
+  let w = waves.get(m.id);
+  if (!w) {
+    if (!files.has(m.id) || !m.hasAudio) return Promise.resolve(new Float32Array(0));
+    w = oneAtATime(() => makeWave(m));
+    waves.set(m.id, w);
+  }
+  return w;
+}
+
+async function makeWave(m: MediaRef): Promise<Float32Array> {
+  const out = new Float32Array(Math.ceil(m.duration / WAVE_STEP) + 1);
+  const input = openInput(files.get(m.id)!);
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) return new Float32Array(0);
+    const first = await track.getFirstTimestamp();
+    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers()) {
+      const d = buffer.getChannelData(0);
+      const rate = buffer.sampleRate;
+      for (let i = 0; i < d.length; i += 4) {
+        const k = Math.floor((timestamp - first + i / rate) / WAVE_STEP);
+        const v = Math.abs(d[i]);
+        if (k >= 0 && k < out.length && v > out[k]) out[k] = v;
+      }
+    }
+    // normalise so quiet clips still show a shape
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, v);
+    if (peak > 0) for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(out[i] / peak);
+    return out;
+  } catch (e) {
+    console.warn('waveform failed', e);
+    return new Float32Array(0);
+  } finally {
+    input.dispose();
+  }
+}
+
+const beatCache = new Map<string, Promise<Beats>>();
+/** Tempo and beat times (seconds in the file) of a music file. Cached. */
+export function beats(m: MediaRef): Promise<Beats> {
+  let b = beatCache.get(m.id);
+  if (!b) { b = waveform(m).then((w) => detectBeats(w, WAVE_STEP)); beatCache.set(m.id, b); }
+  return b;
 }
 
 export async function removeStored(id: string): Promise<void> {

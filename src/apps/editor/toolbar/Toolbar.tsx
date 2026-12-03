@@ -1,7 +1,7 @@
 // Bottom toolbar. Its tools change with what is selected (nothing, a clip, a text or an audio item).
 import { selection, panel, select, type Panel } from '../state';
 import { Icon } from '../ui/icons';
-import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, splitAtPlayhead } from '../actions';
+import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, removeSilences, splitAtPlayhead } from '../actions';
 import { change, project } from '../../../project/store';
 
 interface Tool { icon: string; label: string; run: () => void }
@@ -19,18 +19,21 @@ function rootTools(): Tool[] {
     { icon: 'mic', label: 'הקלטת קול', run: open('record') },
     { icon: 'voice', label: 'קול AI', run: open('voice') },
     { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
+    { icon: 'silence', label: 'הסר שתיקות', run: () => void removeSilences(true) },
   ];
 }
 
 function clipTools(): Tool[] {
   return [
     { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
+    { icon: 'silence', label: 'הסר שתיקות', run: () => void removeSilences(false) },
     { icon: 'speed', label: 'מהירות', run: open('speed') },
     { icon: 'volume', label: 'עוצמה', run: open('volume') },
     { icon: 'frame', label: 'מסגור', run: open('frame') },
     { icon: 'motion', label: 'תנועה', run: open('motion') },
     { icon: 'sparkle', label: 'אפקט', run: open('effect') },
     { icon: 'filter', label: 'פילטר', run: open('filter') },
+    { icon: 'adjust', label: 'התאמה', run: open('adjust') },
     { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
     { icon: 'trash', label: 'מחיקה', run: deleteSelected },
   ];
@@ -51,6 +54,7 @@ function audioTools(): Tool[] {
   const item = project.value.audio.find((a) => a.id === id);
   return [
     { icon: 'volume', label: 'עוצמה', run: open('audio-volume') },
+    ...(item?.kind === 'music' ? [{ icon: 'beat', label: 'סנכרון לקצב', run: open('beats') }] : []),
     {
       icon: 'music', label: item?.start === 0 ? 'התחלה: 0' : 'להתחלה',
       run: () => change((p) => { const a = p.audio.find((x) => x.id === id); if (a) a.start = 0; }),

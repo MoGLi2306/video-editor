@@ -206,14 +206,14 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
               const tiny = blurCanvas ??= new OffscreenCanvas(54, 96);
               const tg = tiny.getContext('2d')!;
               sample.draw(tg, r.sx, r.sy, r.sw, r.sh, 0, 0, 54, 96);
-              g.filter = cssFilter(c.filter, c.filterAmount, 0);
+              g.filter = cssFilter(c.filter, c.filterAmount, 0, c.adjust);
               g.imageSmoothingQuality = 'high';
               g.drawImage(tiny, 0, 0, OUTPUT.width, OUTPUT.height);
               const box = containRect(m.width, m.height, OUTPUT.width, OUTPUT.height);
-              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx);
+              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx, c.adjust);
               sample.draw(g, box.x, box.y, box.w, box.h);
             } else {
-              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx);
+              g.filter = cssFilter(c.filter, c.filterAmount, tr.blurPx, c.adjust);
               sample.draw(g, r.sx, r.sy, r.sw, r.sh, 0, 0, OUTPUT.width, OUTPUT.height);
             }
             prev = sample;

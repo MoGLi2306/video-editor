@@ -6,6 +6,8 @@ import { clipLength, type Clip } from '../../../project/types';
 import { thumbnails, thumbStep, libraryVersion } from '../../../engine/library';
 import { player, time, playing } from '../preview/player';
 import { pxPerSec, selection, select, panel, transitionTarget } from '../state';
+import { Wave, BeatTicks } from './Wave';
+import type { MediaRef } from '../../../project/types';
 
 const MIN_PPS = 12, MAX_PPS = 400;
 
@@ -86,7 +88,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           </div>}
           <div class="track track-audio">
             {p.audio.map((a) => (
-              <Pill key={a.id} kind="audio" id={a.id} start={a.start} len={a.out - a.in} pps={pps}
+              <Pill key={a.id} kind="audio" id={a.id} start={a.start} len={a.out - a.in} pps={pps} wave={{ media: p.media[a.mediaId], from: a.in }}
                 label={a.kind === 'voiceover' ? 'קריינות' : p.media[a.mediaId]?.name ?? 'מוזיקה'} />
             ))}
           </div>
@@ -181,6 +183,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
       <div class="thumbs" style={{ transform: `translateX(${(-cin / clip.speed) * pps}px)` }}>
         {thumbs.map((src, i) => <img key={i} src={src} style={{ width: `${slot}px` }} alt="" draggable={false} />)}
       </div>
+      {!clip.muted && <div class="clip-wave"><Wave media={m} from={cin} to={cout} rate={clip.speed} pps={pps} height={18} color="rgba(255,255,255,0.8)" /></div>}
       {clip.speed !== 1 && <span class="badge">{clip.speed}x</span>}
       {(clip.muted || clip.volume === 0) && <span class="badge mute">ללא קול</span>}
       {sel && <>
@@ -191,7 +194,7 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   );
 }
 
-function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'audio' | 'overlay'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean }) {
+function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text' | 'audio' | 'overlay'; id: string; start: number; len: number; pps: number; label: string; caption?: boolean; wave?: { media: MediaRef | undefined; from: number } }) {
   const sel = selection.value?.kind === kind && selection.value.id === id;
   const [dx, setDx] = useState(0);
 
@@ -221,6 +224,7 @@ function Pill({ kind, id, start, len, pps, label, caption }: { kind: 'text' | 'a
       style={{ left: `${start * pps + dx}px`, width: `${Math.max(24, len * pps)}px` }}
       onPointerDown={(e) => onPointerDown(e as unknown as PointerEvent)}
       onClick={(e) => { e.stopPropagation(); select(sel ? null : { kind, id }); }}>
+      {wave && <div class="pill-wave"><Wave media={wave.media} from={wave.from} to={wave.from + len} rate={1} pps={pps} height={22} color="rgba(255,255,255,0.45)" /><BeatTicks media={wave.media} from={wave.from} len={len} pps={pps} /></div>}
       <span>{label}</span>
     </div>
   );

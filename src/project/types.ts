@@ -21,6 +21,7 @@ export type TransitionId = 'none' | 'fade-black' | 'flash' | 'zoom' | 'blur';
 export type TextAnim = 'none' | 'fade' | 'pop' | 'slide';
 export type MotionId = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'ken-burns';
 export type RampId = 'none' | 'montage' | 'hero' | 'bullet' | 'flash-in';
+export interface Adjust { brightness: number; contrast: number; saturation: number; warmth: number }
 export type EffectId = 'none' | 'shake' | 'punch' | 'vhs' | 'vignette' | 'blur-bg';
 
 export interface Clip {
@@ -46,6 +47,8 @@ export interface Clip {
   /** Speed curve on top of `speed` (fast-slow-fast etc.). */
   ramp?: RampId;
   effect?: EffectId;
+  /** Colour adjust, each -1..1 (0 = unchanged). */
+  adjust?: Adjust;
 }
 
 export interface TextItem {

@@ -1,7 +1,7 @@
 // Editing actions used by the toolbar. Each one is a single undoable change.
 import { project, change } from '../../project/store';
 import { clipAt, clipLength, uid, type Clip, type TextItem } from '../../project/types';
-import { importAudio, importImage, importVideo } from '../../engine/library';
+import { importAudio, importImage, importVideo, waveform, WAVE_STEP } from '../../engine/library';
 import { FONTS } from '../../engine/look';
 import { player, time } from './preview/player';
 import { busy, say, select, selection } from './state';
@@ -164,4 +164,52 @@ export async function addLayer() {
     say(e instanceof Error ? e.message : String(e), 5000);
   }
   busy.value = null;
+}
+
+/** Cuts out quiet stretches (over 0.6s) from the selected clip, or from every clip. One undo step. */
+export async function removeSilences(all: boolean) {
+  const p = project.value;
+  const targets = all ? p.clips : p.clips.filter((c) => selection.value?.kind === 'clip' && c.id === selection.value.id);
+  if (!targets.length) return;
+  busy.value = 'מחפש שתיקות…';
+  const PAD = 0.15, MIN_GAP = 0.6, THR = 0.22;
+  const plan = new Map<string, { in: number; out: number }[]>();
+  let removed = 0;
+  try {
+    for (const c of targets) {
+      const m = p.media[c.mediaId];
+      if (!m?.hasAudio || c.muted) continue;
+      const peaks = await waveform(m);
+      if (!peaks.length) continue;
+      const keep: { in: number; out: number }[] = [];
+      let segStart = c.in, quietFrom = -1;
+      for (let t = c.in; t <= c.out; t += WAVE_STEP) {
+        const loud = (peaks[Math.floor(t / WAVE_STEP)] ?? 0) >= THR;
+        if (!loud && quietFrom < 0) quietFrom = t;
+        if (loud && quietFrom >= 0) {
+          if (t - quietFrom >= MIN_GAP) {
+            if (quietFrom + PAD - segStart > 0.3) keep.push({ in: segStart, out: Math.min(c.out, quietFrom + PAD) });
+            segStart = Math.max(c.in, t - PAD);
+          }
+          quietFrom = -1;
+        }
+      }
+      const tailEnd = quietFrom >= 0 && c.out - quietFrom >= MIN_GAP ? quietFrom + PAD : c.out;
+      if (tailEnd - segStart > 0.3) keep.push({ in: segStart, out: Math.min(c.out, tailEnd) });
+      const kept = keep.reduce((n, k) => n + (k.out - k.in), 0);
+      if (keep.length && c.out - c.in - kept > 0.2) { plan.set(c.id, keep); removed += (c.out - c.in - kept) / c.speed; }
+    }
+  } finally {
+    busy.value = null;
+  }
+  if (!plan.size) { say('לא נמצאו שתיקות ארוכות להסרה'); return; }
+  change((d) => {
+    d.clips = d.clips.flatMap((c) => {
+      const keep = plan.get(c.id);
+      if (!keep) return [c];
+      return keep.map((k, i) => ({ ...structuredClone(c), id: i === 0 ? c.id : uid(), in: k.in, out: k.out, transition: i === 0 ? c.transition : 'none' }));
+    });
+  });
+  select(null);
+  say(`הוסרו ${removed.toFixed(1)} שניות של שקט. אפשר לבטל עם ↶.`);
 }

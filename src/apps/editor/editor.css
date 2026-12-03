@@ -293,3 +293,9 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .project-actions { display: flex; }
 .project-actions button { width: 40px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 .proj-name { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 6px 2px; }
+/* waveform strips */
+.clip-wave { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(to top, rgba(0,0,0,.55), transparent); pointer-events: none; overflow: hidden; }
+.pill-wave { position: absolute; inset: 4px 0 4px 0; pointer-events: none; overflow: hidden; }
+.pill { position: absolute; }
+.wave { display: block; }
+.beat-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255,200,97,.85); border-radius: 1px; }

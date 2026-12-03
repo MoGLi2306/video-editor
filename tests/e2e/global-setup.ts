@@ -28,4 +28,7 @@ export default function globalSetup(): void {
   raw('portrait-30fps.mp4', ['-f', 'lavfi', '-i', 'mandelbrot=size=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=520:sample_rate=48000', '-t', '8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']);
   raw('music.m4a', ['-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000', '-t', '20', '-c:a', 'aac', '-b:a', '128k']);
   raw('photo.png', ['-f', 'lavfi', '-i', 'testsrc=size=800x600:rate=1', '-frames:v', '1']);
+  // music with a clear 128 BPM kick (beat every 0.46875s), and a clip with 1.2s of tone then 1.8s of silence, repeated
+  raw('beat128.m4a', ['-f', 'lavfi', '-i', 'aevalsrc=0.9*sin(2*PI*70*t)*exp(-mod(t\\,0.46875)*14):s=48000:d=20', '-c:a', 'aac', '-b:a', '128k']);
+  raw('gaps.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'aevalsrc=0.5*sin(2*PI*300*t)*lt(mod(t\\,3)\\,1.2):s=48000:d=9', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']);
 }

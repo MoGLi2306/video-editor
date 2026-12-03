@@ -31,7 +31,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(10);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(11);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -414,5 +414,42 @@ test('projects: a new project keeps the old one, both can be reopened', async ({
   page.once('dialog', (d) => d.accept());
   await page.locator('.project-list li').nth(1).getByRole('button', { name: 'מחיקה' }).click();
   await expect(page.locator('.project-list li')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('silences and beats: remove quiet parts, cut clips to the music beat, adjust colour', async ({ page, browserName }) => {
+  test.skip(!existsSync(`${FIX}/gaps.mp4`) || !existsSync(`${FIX}/beat128.m4a`), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  let chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'הוספת קליפים' }).click();
+  await (await chooser).setFiles(`${FIX}/gaps.mp4`);
+  await expect(page.locator('.clip')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator('.clip-wave canvas')).toHaveCount(1, { timeout: 20_000 });
+  await page.locator('.tool', { hasText: 'הסר שתיקות' }).click();
+  await expect(page.locator('.toast')).toContainText('הוסרו', { timeout: 20_000 });
+  await expect(page.locator('.clip')).toHaveCount(3);
+  // colour adjust on one clip, then for all
+  await page.locator('.clip').first().click();
+  await page.locator('.tool', { hasText: 'התאמה' }).click();
+  await page.locator('.slider', { hasText: 'בהירות' }).locator('input').fill('0.4');
+  await page.locator('.toggle', { hasText: 'אותה התאמה לכל הקליפים' }).click();
+  await page.locator('.done').click();
+  await page.locator('.tool.back').click();
+  // music + beat sync
+  chooser = page.waitForEvent('filechooser');
+  await page.locator('.tool', { hasText: 'מוזיקה' }).click();
+  await (await chooser).setFiles(`${FIX}/beat128.m4a`);
+  await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 20_000 });
+  await page.locator('.pill-audio').click();
+  await page.locator('.tool', { hasText: 'סנכרון לקצב' }).click();
+  await expect(page.locator('.sheet')).toContainText('128', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'חתוך את הקליפים לפי הקצב' }).click();
+  await expect(page.locator('.toast')).toContainText('קצב');
+  // export still works with all of it
+  await page.locator('.export-btn').click();
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 90_000 });
   expect(errors).toEqual([]);
 });

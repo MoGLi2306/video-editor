@@ -1,5 +1,5 @@
 // Visual rules shared by the live preview and the exporter, so both look the same.
-import { OUTPUT, type Clip, type EffectId, type FilterId, type MotionId, type Overlay, type TextItem, type TransitionId } from '../project/types';
+import { OUTPUT, type Adjust, type Clip, type EffectId, type FilterId, type MotionId, type Overlay, type TextItem, type TransitionId } from '../project/types';
 
 // ---------- filters ----------
 type Fn = [name: string, value: number, identity: number, unit: string];
@@ -18,10 +18,19 @@ export const FILTER_LIST: { id: FilterId; label: string }[] = [
   { id: 'fade', label: 'דהוי' },
 ];
 
-export function cssFilter(id: FilterId, amount: number, extraBlurPx = 0): string {
+export function cssFilter(id: FilterId, amount: number, extraBlurPx = 0, adjust?: Adjust): string {
   const parts: string[] = [];
   if (id !== 'none') {
     for (const [name, v, idv, unit] of FILTERS[id]) parts.push(`${name}(${(idv + (v - idv) * amount).toFixed(3)}${unit})`);
+  }
+  if (adjust) {
+    const { brightness: b, contrast: c, saturation: s, warmth: w } = adjust;
+    if (b) parts.push(`brightness(${(1 + b * 0.5).toFixed(3)})`);
+    if (c) parts.push(`contrast(${(1 + c * 0.5).toFixed(3)})`);
+    if (s) parts.push(`saturate(${(1 + s).toFixed(3)})`);
+    // warm = a touch of sepia and a nudge towards orange; cool = a nudge towards blue
+    if (w > 0) parts.push(`sepia(${(w * 0.35).toFixed(3)})`, `hue-rotate(${(-8 * w).toFixed(1)}deg)`);
+    if (w < 0) parts.push(`hue-rotate(${(18 * -w).toFixed(1)}deg)`, `saturate(${(1 - 0.15 * -w).toFixed(3)})`);
   }
   if (extraBlurPx > 0.1) parts.push(`blur(${extraBlurPx.toFixed(1)}px)`);
   return parts.join(' ') || 'none';
