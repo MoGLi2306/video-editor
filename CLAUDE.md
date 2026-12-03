@@ -43,6 +43,14 @@
   - בדיקות בחלונית: `window.__dev` (רק בפיתוח) נותן גישה ל-actions, ‏store, ‏gemini ו-state של המופע שרץ. ייבוא מודולים ישירות יוצר עותק נפרד.
   - כשבודקים שליחה בשם המשתמש, אחר כך להחזיר את `privacyAccepted` ל-false, כדי שהוא יראה את הודעת הפרטיות בעצמו.
 - **אבחון:** דף הבדיקה של שלב 0 עבר ל-`diagnostics.html`, ויש אליו קישור מהתפריט.
+- **שיפור מול המתחרים (2026-12-03, עוד לא הועלה):** מחקר על CapCut, ‏VN, ‏InShot ו-Instagram Edits (ראה `docs/FEATURES.md`). נוסף:
+  - כמה פרויקטים: `store.ts` (‏`projects`, ‏`newProject`, ‏`openProject`, ‏`deleteProject`...), ‏`panels/ProjectsPanel.tsx`. כל פרויקט שמור ב-IndexedDB תחת `project:<id>`, והרשימה תחת `projects:index`. הפרויקט הישן עובר אליהם אוטומטית.
+  - התאמת צבע (Clip.adjust, ‏`AdjustPanel`), גל קול בציר הזמן (`timeline/Wave.tsx`, ‏`library.waveform`), הסרת שתיקות (`actions.removeSilences`), זיהוי קצב וסנכרון לקצב (`engine/beats.ts`, ‏`features/audio/BeatPanel.tsx`, עם בדיקה ב-`tests/unit/beats.test.ts`).
+  - עצירת תמונה (Clip.freeze), מראה (Clip.flip), החלפת קליפ, הצמדת טקסט למרכז עם קו עזר, אימוג'י, ייצוא ב-30 או 60 פריימים לשנייה ובאיכות מקסימלית.
+  - אפקטי קול (`engine/voicefx.ts`, ‏Clip.voice ו-AudioItem.voice), אפקטים קוליים שנוצרים על המכשיר (`engine/sfx.ts`, ‏`features/audio/SfxPanel.tsx`, ‏AudioItem.kind 'sfx'), והדגשת מילת מפתח בכתוביות (TextItem.keyword ו-highlightColor).
+  - הצ'אט מכיר גם effect, ‏motion, ‏mirror, ‏voice ו-adjust.
+  - לא נבנה: מסך ירוק והסרת רקע, כי דורשים עיבוד כבד לכל פיקסל. גם keyframes ידניים מלאים לא נבנו (יש תנועות מוכנות).
+  - המפתח של Gemini כבר לא שמור בחלונית הדפדפן (2026-12-03). בדיקה אמיתית של הצ'אט החדש לא נעשתה, רק עם תשובה מדומה.
 
 ## מפת קבצים (לקרוא את זה קודם, ולפתוח רק את הקובץ הרלוונטי)
 ```
