@@ -1,13 +1,17 @@
 // Timeline (left to right): fixed playhead in the middle, scroll to scrub, pinch to zoom,
 // tap to select, drag the edges of the selected item to trim, long-press a clip to move it.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { project, timeline, change, live, commit } from '../../../project/store';
-import { clipLength, type Clip } from '../../../project/types';
+import { project, timeline, change, live, commit, rollback } from '../../../project/store';
+import { clipLength, type Clip, type Project, type TextItem, type AudioItem, type Overlay } from '../../../project/types';
 import { thumbnails, thumbStep, libraryVersion } from '../../../engine/library';
 import { player, time, playing } from '../preview/player';
 import { pxPerSec, selection, select, panel, transitionTarget } from '../state';
 import { Wave, BeatTicks } from './Wave';
 import type { MediaRef } from '../../../project/types';
+import { dragEdge, trimming } from './drag';
+import { reorder, startReorder, ReorderStrip } from './Reorder';
+
+const fmtLen = (s: number) => (s < 10 ? s.toFixed(1) : String(Math.round(s))) + 's';
 
 const MIN_PPS = 12, MAX_PPS = 400;
 
@@ -20,15 +24,16 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
   const { starts, duration } = timeline.value;
 
   // follow the playhead while playing / after seeks from elsewhere
+  // (not while an edge is dragged: the preview then shows the edge's frame, the view stays put)
   useEffect(() => {
     const el = scroller.current;
-    if (!el || userScroll.current) return;
+    if (!el || userScroll.current || trimming.value) return;
     el.scrollLeft = time.value * pps;
   }, [time.value, pps]);
 
   function onScroll() {
     const el = scroller.current!;
-    if (playing.value || !userScroll.current) return;
+    if (playing.value || !userScroll.current || trimming.value) return;
     player.seek(el.scrollLeft / pps);
   }
 
@@ -53,13 +58,14 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
   return (
     <section class="timeline" dir="ltr">
       <div class="playhead" aria-hidden="true" />
+      <ReorderStrip />
       <div
         class="tl-scroll" ref={scroller} onScroll={onScroll}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}
         onWheel={() => { userScroll.current = true; window.setTimeout(() => (userScroll.current = false), 200); }}
         onMouseDown={() => (userScroll.current = true)} onMouseUp={() => (userScroll.current = false)}
       >
-        <div class="tl-content" style={{ width: `calc(100% + ${duration * pps}px)` }}
+        <div class="tl-content" style={{ width: `calc(100% + ${duration * pps}px)`, transform: trimming.value?.shift ? `translateX(${trimming.value.shift}px)` : undefined }}
           onClick={() => { if (selection.value) select(null); }}>
           <Ruler duration={duration} pps={pps} />
           <div class="track track-main">
@@ -114,10 +120,7 @@ function Ruler({ duration, pps }: { duration: number; pps: number }) {
 function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left: number; pps: number }) {
   const m = project.value.media[clip.mediaId];
   const [thumbs, setThumbs] = useState<string[]>([]);
-  const [moveX, setMoveX] = useState<number | null>(null);
-  const [shift, setShift] = useState(0); // while trimming the start: keeps the left edge under the finger
   const press = useRef<number | undefined>(undefined);
-  const moving = useRef(false);
   const sel = selection.value?.kind === 'clip' && selection.value.id === clip.id;
 
   useEffect(() => { if (m) void thumbnails(m).then(setThumbs); }, [m?.id, libraryVersion.value]);
@@ -126,85 +129,86 @@ function ClipBlock({ clip, index, left, pps }: { clip: Clip; index: number; left
   const width = clipLength(clip) * pps;
   const slot = ((m ? thumbStep(m) : 1) / clip.speed) * pps;
 
-  // Drag an edge to trim. The project changes live, so the clips after this one follow the
-  // edge while dragging (ripple); one undo step on release.
+  // Drag an edge to trim (ripple, one undo step on release):
+  // - end edge: the clip gets shorter/longer and everything after it follows the finger
+  // - start edge: everything before it (and the edge) follows the finger, everything after stays put;
+  //   on release the gap closes and the view is scrolled so nothing jumps
+  // While dragging, the preview shows the frame at the edge.
   function startTrim(side: 'in' | 'out', e: PointerEvent) {
-    e.stopPropagation();
-    e.preventDefault();
-    if (clip.freeze) return;
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
     if (playing.value) player.pause();
-    const x0 = e.clientX, base = { in: clip.in, out: clip.out }, len0 = clipLength(clip);
+    const t0 = time.value;
+    const base = { in: clip.in, out: clip.out, freeze: clip.freeze }, len0 = clipLength(clip);
     const max = m?.duration ?? clip.out;
-    const move = (ev: PointerEvent) => {
-      const ds = ((ev.clientX - x0) / pps) * clip.speed;
-      const ni = side === 'in' ? Math.min(Math.max(0, base.in + ds), base.out - 0.2) : base.in;
-      const no = side === 'out' ? Math.max(Math.min(max, base.out + ds), base.in + 0.2) : base.out;
+    const rect = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
+    dragEdge(e, side === 'in' ? rect.left : rect.right, (dx) => {
       let len = len0;
-      live((p) => { const c = p.clips.find((q) => q.id === clip.id); if (c) { c.in = ni; c.out = no; len = clipLength(c); } });
-      setShift(side === 'in' ? (len0 - len) * pps : 0);
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      setShift(0);
+      live((p) => {
+        const c = p.clips.find((q) => q.id === clip.id);
+        if (!c) return;
+        if (base.freeze) {
+          // a held still: either edge just changes how long it is held
+          c.freeze = Math.min(30, Math.max(0.3, base.freeze + (side === 'out' ? dx : -dx) / pps));
+        } else {
+          const ds = (dx / pps) * clip.speed;
+          if (side === 'in') c.in = Math.min(Math.max(0, base.in + ds), base.out - 0.2);
+          else c.out = Math.max(Math.min(max, base.out + ds), base.in + 0.2);
+        }
+        len = clipLength(c);
+      });
+      if (side === 'in') trimming.value = { shift: (len0 - len) * pps };
+      const st = timeline.value.starts[index] ?? 0;
+      player.seek(side === 'in' ? st + 0.001 : st + Math.max(0, len - 0.04));
+    }, (cancelled) => {
+      const sh = trimming.value?.shift ?? 0;
+      trimming.value = null;
+      const sc = document.querySelector('.tl-scroll') as HTMLElement;
+      if (cancelled) { rollback(); player.seek(t0); return; }
       commit();
-      player.seek(time.value);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+      if (sh) sc.scrollLeft = Math.max(0, sc.scrollLeft - sh);
+      player.seek(sc.scrollLeft / pps);
+    });
   }
 
-  // long-press to drag the clip to a new position
+  // long-press: every clip shrinks to a square and this one follows the finger (see Reorder.tsx)
   function onPointerDown(e: PointerEvent) {
-    const el = e.currentTarget as HTMLElement;
-    const x0 = e.clientX;
+    if (project.value.clips.length < 2) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let x = x0, y = y0;
+    const track = (ev: PointerEvent) => { x = ev.clientX; y = ev.clientY; };
+    window.addEventListener('pointermove', track);
+    const stop = () => { clearTimeout(press.current); window.removeEventListener('pointermove', track); };
+    cancelRef.current = stop;
     press.current = window.setTimeout(() => {
-      el.setPointerCapture(e.pointerId);
-      setMoveX(0);
-      navigator.vibrate?.(10);
-      moving.current = true;
-      const move = (ev: PointerEvent) => setMoveX(ev.clientX - x0);
-      const up = (ev: PointerEvent) => {
-        el.removeEventListener('pointermove', move);
-        el.removeEventListener('pointerup', up);
-        el.removeEventListener('pointercancel', up);
-        moving.current = false;
-        setMoveX(null);
-        if (ev.type === 'pointercancel') return;
-        const center = left + width / 2 + (ev.clientX - x0);
-        const { starts } = timeline.value;
-        const clips = project.value.clips;
-        let target = clips.findIndex((c, i) => center < (starts[i] + clipLength(c) / 2) * pps);
-        if (target === -1) target = clips.length - 1;
-        if (target !== index) change((p) => { const [c] = p.clips.splice(index, 1); p.clips.splice(target, 0, c); });
-      };
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-    }, 450);
+      stop();
+      if (Math.hypot(x - x0, y - y0) > 10) return; // the finger moved: that was a scroll
+      if (playing.value) player.pause();
+      startReorder(clip.id, x);
+    }, 420);
   }
-  const cancelPress = () => clearTimeout(press.current);
-  // on a phone the timeline would start scrolling under the finger while a clip is being moved
-  const holdScroll = (e: TouchEvent) => { if (moving.current) e.preventDefault(); };
+  const cancelRef = useRef<() => void>(() => {});
+  const cancelPress = () => cancelRef.current();
 
   return (
     <div
-      class={`clip ${sel ? 'selected' : ''} ${moveX !== null ? 'moving' : ''}`}
-      style={{ left: `${left}px`, width: `${width}px`, transform: moveX !== null || shift ? `translateX(${(moveX ?? 0) + shift}px)` : undefined }}
-      onPointerDown={onPointerDown} onPointerUp={cancelPress} onPointerCancel={cancelPress} onPointerLeave={cancelPress}
-      onTouchMove={holdScroll}
-      onClick={(e) => { e.stopPropagation(); if (moveX === null && !sel) select({ kind: 'clip', id: clip.id }); }}
+      class={`clip ${sel ? 'selected' : ''} ${reorder.value?.id === clip.id ? 'moving' : ''}`}
+      style={{ left: `${left}px`, width: `${width}px` }}
+      onPointerDown={onPointerDown} onPointerUp={cancelPress} onPointerCancel={cancelPress}
+      onClick={(e) => { e.stopPropagation(); if (!reorder.value && !sel) select({ kind: 'clip', id: clip.id }); }}
     >
-      <div class="thumbs" style={{ transform: `translateX(${(-cin / clip.speed) * pps}px)` }}>
-        {thumbs.map((src, i) => <img key={i} src={src} style={{ width: `${slot}px` }} alt="" draggable={false} />)}
+      {/* everything drawn inside the clip is cut at the clip's own edges (the handles sit outside) */}
+      <div class="clip-body">
+        {clip.freeze ? (
+          <div class="thumbs freeze">{thumbs.length > 0 && <img src={thumbs[Math.min(thumbs.length - 1, Math.floor(cin / (m ? thumbStep(m) : 1)))]} alt="" draggable={false} />}</div>
+        ) : (
+          <div class="thumbs" style={{ transform: `translateX(${(-cin / clip.speed) * pps}px)` }}>
+            {thumbs.map((src, i) => <img key={i} src={src} style={{ width: `${slot}px` }} alt="" draggable={false} />)}
+          </div>
+        )}
+        {!clip.muted && !clip.freeze && <div class="clip-wave"><Wave media={m} from={cin} to={cout} rate={clip.speed} pps={pps} height={18} color="rgba(255,255,255,0.8)" /></div>}
+        {clip.speed !== 1 && <span class="badge">{clip.speed}x</span>}
+        {(clip.muted || clip.volume === 0) && <span class="badge mute">ללא קול</span>}
+        {sel && <span class="badge dur">{fmtLen(clipLength(clip))}</span>}
       </div>
-      {!clip.muted && <div class="clip-wave"><Wave media={m} from={cin} to={cout} rate={clip.speed} pps={pps} height={18} color="rgba(255,255,255,0.8)" /></div>}
-      {clip.speed !== 1 && <span class="badge">{clip.speed}x</span>}
-      {(clip.muted || clip.volume === 0) && <span class="badge mute">ללא קול</span>}
       {sel && <>
         <span class="handle h-in" onPointerDown={(e) => startTrim('in', e as unknown as PointerEvent)} />
         <span class="handle h-out" onPointerDown={(e) => startTrim('out', e as unknown as PointerEvent)} />
@@ -241,6 +245,36 @@ function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text
     el.addEventListener('pointercancel', up);
   }
 
+  // drag an edge to make it start later / end earlier (or longer, up to the file's length)
+  function startTrim(side: 'in' | 'out', e: PointerEvent) {
+    if (playing.value) player.pause();
+    const t0 = time.value;
+    const b = structuredClone(findItem(project.value, kind, id));
+    if (!b) return;
+    const fileLen = 'mediaId' in b ? project.value.media[b.mediaId]?.duration ?? Infinity : Infinity;
+    const rect = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
+    dragEdge(e, side === 'in' ? rect.left : rect.right, (dx) => {
+      const ds = dx / pps;
+      let edge = 0;
+      live((p) => {
+        const it = findItem(p, kind, id);
+        if (!it) return;
+        if ('duration' in it && 'duration' in b) { // text
+          if (side === 'in') { const ns = Math.min(Math.max(0, b.start + ds), b.start + b.duration - 0.2); it.start = ns; it.duration = b.duration - (ns - b.start); edge = ns; }
+          else { it.duration = Math.max(0.2, b.duration + ds); edge = it.start + it.duration; }
+        } else if ('in' in it && 'in' in b) { // music, voice, layer: trims the file, keeps it in sync
+          if (side === 'in') { const d = Math.max(-b.in, -b.start, Math.min(ds, b.out - b.in - 0.2)); it.in = b.in + d; it.start = b.start + d; edge = it.start; }
+          else { it.out = Math.max(b.in + 0.2, Math.min(fileLen, b.out + ds)); edge = it.start + (it.out - it.in); }
+        }
+      });
+      player.seek(Math.max(0, side === 'in' ? edge + 0.001 : edge - 0.04));
+    }, (cancelled) => {
+      trimming.value = null;
+      if (cancelled) rollback(); else commit();
+      player.seek(t0);
+    });
+  }
+
   return (
     <div class={`pill pill-${kind} ${caption ? 'pill-caption' : ''} ${sel ? 'selected' : ''}`}
       style={{ left: `${start * pps + dx}px`, width: `${Math.max(24, len * pps)}px` }}
@@ -248,8 +282,16 @@ function Pill({ kind, id, start, len, pps, label, caption, wave }: { kind: 'text
       onClick={(e) => { e.stopPropagation(); if (!sel) select({ kind, id }); }}>
       {wave && <div class="pill-wave"><Wave media={wave.media} from={wave.from} to={wave.from + len} rate={1} pps={pps} height={22} color="rgba(255,255,255,0.45)" /><BeatTicks media={wave.media} from={wave.from} len={len} pps={pps} /></div>}
       <span>{label}</span>
+      {sel && <>
+        <span class="handle p-in" onPointerDown={(e) => startTrim('in', e as unknown as PointerEvent)} />
+        <span class="handle p-out" onPointerDown={(e) => startTrim('out', e as unknown as PointerEvent)} />
+      </>}
     </div>
   );
+}
+
+function findItem(p: Project, kind: 'text' | 'audio' | 'overlay', id: string): TextItem | AudioItem | Overlay | undefined {
+  return kind === 'text' ? p.texts.find((t) => t.id === id) : kind === 'overlay' ? p.overlays?.find((o) => o.id === id) : p.audio.find((a) => a.id === id);
 }
 
 const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);

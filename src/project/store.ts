@@ -51,6 +51,13 @@ export function live(recipe: (draft: Project) => void) {
   project.value = draft;
 }
 
+/** Throws away a live edit that was not committed (e.g. a drag the phone cancelled). */
+export function rollback() {
+  if (!liveBase) return;
+  project.value = liveBase;
+  liveBase = null;
+}
+
 export function commit() {
   if (!liveBase) return;
   past.push(liveBase);

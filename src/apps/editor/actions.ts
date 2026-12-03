@@ -77,17 +77,42 @@ const selectedClip = (): Clip | undefined =>
 
 export function splitAtPlayhead() {
   const p = project.value;
-  const at = clipAt(p, time.value);
+  const t = time.value;
+  const s = selection.value;
+  // text, music, voice or a layer: split the selected item at the playhead
+  if (s && s.kind !== 'clip') {
+    const it = s.kind === 'text' ? p.texts.find((x) => x.id === s.id) : s.kind === 'audio' ? p.audio.find((x) => x.id === s.id) : p.overlays?.find((x) => x.id === s.id);
+    if (!it) return;
+    const len = 'duration' in it ? it.duration : it.out - it.in;
+    const local = t - it.start;
+    if (local < 0.1 || len - local < 0.1) { say('הזז את הסמן לתוך הפריט הנבחר כדי לפצל'); return; }
+    const newId = uid();
+    change((d) => {
+      const list = (s.kind === 'text' ? d.texts : s.kind === 'audio' ? d.audio : d.overlays!) as (typeof it)[];
+      const i = list.findIndex((x) => x.id === s.id);
+      const a = list[i];
+      const b = { ...structuredClone(a), id: newId, start: t };
+      if ('duration' in a && 'duration' in b) { a.duration = local; b.duration = len - local; }
+      else if ('in' in a && 'in' in b) { a.out = a.in + local; b.in = a.in + local; }
+      list.splice(i + 1, 0, b);
+    });
+    say('פוצל לשניים');
+    return;
+  }
+  const at = clipAt(p, t);
   if (!at) return;
   const c = at.clip;
+  if (c.freeze) { say('אי אפשר לפצל עצירת תמונה. אפשר לקצר אותה בגרירת הקצה.'); return; }
   if (at.local < 0.1 || clipLength(c) - at.local < 0.1) { say('הזז את הסמן לאמצע הקליפ כדי לפצל'); return; }
+  const rightId = uid();
   change((d) => {
     const i = d.clips.findIndex((q) => q.id === c.id);
     const first = d.clips[i];
-    const second: Clip = { ...structuredClone(first), id: uid(), in: at.source, transition: 'none' };
+    const second: Clip = { ...structuredClone(first), id: rightId, in: at.source, transition: 'none' };
     first.out = at.source;
     d.clips.splice(i + 1, 0, second);
   });
+  select({ kind: 'clip', id: rightId }); // the piece from the playhead on, ready to delete or split again
   say('הקליפ פוצל לשניים');
 }
 

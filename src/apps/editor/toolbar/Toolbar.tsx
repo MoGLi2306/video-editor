@@ -10,6 +10,7 @@ const open = (p: Panel) => () => { panel.value = panel.value === p ? null : p; }
 function rootTools(): Tool[] {
   return [
     { icon: 'add', label: 'קליפים', run: () => void addClips() },
+    { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
     { icon: 'magic', label: 'עריכה אוטומטית', run: open('auto-edit') },
     { icon: 'chat', label: 'צ׳אט', run: open('chat') },
     { icon: 'captions', label: 'כתוביות', run: open('captions') },
@@ -47,6 +48,7 @@ function clipTools(): Tool[] {
 function textTools(): Tool[] {
   return [
     { icon: 'edit', label: 'עריכה', run: open('text-edit') },
+    { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
     { icon: 'style', label: 'סגנון', run: open('text-style') },
     { icon: 'anim', label: 'אנימציה', run: open('text-anim') },
     { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
@@ -58,6 +60,7 @@ function audioTools(): Tool[] {
   const id = selection.value?.id;
   const item = project.value.audio.find((a) => a.id === id);
   return [
+    { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
     { icon: 'volume', label: 'עוצמה', run: open('audio-volume') },
     ...(item?.kind === 'music' ? [{ icon: 'beat', label: 'סנכרון לקצב', run: open('beats') }] : []),
     {
@@ -89,6 +92,7 @@ export function Toolbar() {
 
 function overlayTools(): Tool[] {
   return [
+    { icon: 'split', label: 'פיצול', run: splitAtPlayhead },
     { icon: 'frame', label: 'גודל ומיקום', run: open('overlay') },
     { icon: 'trash', label: 'מחיקה', run: deleteSelected },
   ];
