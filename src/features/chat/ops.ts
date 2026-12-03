@@ -1,12 +1,14 @@
 // Editing chat: Gemini answers only with structured operations. The app checks them, applies them to a copy,
 // lists what changed, and changes the project only after the user approves.
-import { clipLength, layout, uid, validate, type FilterId, type Project, type TransitionId } from '../../project/types';
-import { FILTER_LIST, FONTS, TRANSITION_LIST } from '../../engine/look';
+import { clipLength, layout, uid, validate, type Adjust, type EffectId, type FilterId, type MotionId, type Project, type TransitionId, type VoiceFx } from '../../project/types';
+import { EFFECT_LIST, FILTER_LIST, FONTS, MOTION_LIST, TRANSITION_LIST } from '../../engine/look';
+import { VOICE_FX } from '../../engine/voicefx';
 import type { ClipAnalysis } from '../autoedit/analyze-ai';
 
 export interface Op {
   op: 'trim' | 'delete_clip' | 'move_clip' | 'speed' | 'volume' | 'filter' | 'transition'
-    | 'add_text' | 'edit_text' | 'delete_text' | 'delete_captions' | 'caption_style';
+    | 'add_text' | 'edit_text' | 'delete_text' | 'delete_captions' | 'caption_style'
+    | 'effect' | 'motion' | 'mirror' | 'voice' | 'adjust';
   /** 1-based clip number, or 0 for all clips. */
   clip?: number;
   to?: number;
@@ -30,7 +32,7 @@ export const SCHEMA = {
     understood: { type: 'boolean' },
     reply: { type: 'string' },
     operations: { type: 'array', items: { type: 'object', properties: {
-      op: { type: 'string', enum: ['trim', 'delete_clip', 'move_clip', 'speed', 'volume', 'filter', 'transition', 'add_text', 'edit_text', 'delete_text', 'delete_captions', 'caption_style'] },
+      op: { type: 'string', enum: ['trim', 'delete_clip', 'move_clip', 'speed', 'volume', 'filter', 'transition', 'add_text', 'edit_text', 'delete_text', 'delete_captions', 'caption_style', 'effect', 'motion', 'mirror', 'voice', 'adjust'] },
       clip: { type: 'integer' }, to: { type: 'integer' }, start: { type: 'number' }, end: { type: 'number' },
       value: { type: 'number' }, muted: { type: 'boolean' }, name: { type: 'string' }, text: { type: 'string' },
       id: { type: 'string' }, duration: { type: 'number' }, y: { type: 'number' }, size: { type: 'number' },
@@ -48,6 +50,9 @@ export const RULES = [
   `- transition {clip, name} transition before that clip, name one of: ${TRANSITION_LIST.map((t) => t.id).join(', ')}`,
   '- add_text {text, start, duration} (timeline seconds)  - edit_text {id, text?, start?, duration?}  - delete_text {id}',
   '- delete_captions {}  - caption_style {size? 40-140, y? 0.15-0.78}',
+  `- effect {clip, name} name one of: ${EFFECT_LIST.map((e) => e.id).join(', ')}  - motion {clip, name} name one of: ${MOTION_LIST.map((m) => m.id).join(', ')}, value = strength 0-1`,
+  `- mirror {clip}  - voice {clip, name} voice effect on the clip sound, one of: ${VOICE_FX.map((v) => v.id).join(', ')}`,
+  '- adjust {clip, name, value} name one of: brightness, contrast, saturation, warmth; value -1..1 (0 = unchanged)',
   'If the request is unclear or cannot be done with these operations (e.g. adding new footage, music from the internet, special effects that do not exist),',
   'set understood=false, explain briefly in Hebrew in reply, and return no operations. Never pretend something was done.',
   'reply: one or two short Hebrew sentences saying what you will change.',
@@ -83,7 +88,7 @@ export function applyOps(p: Project, ops: Op[]): { draft: Project; rejected: str
   const targets = (n?: number) => (n === 0 ? d.clips : d.clips.filter((c) => c.id === byNumber[(n ?? -1) - 1]));
   for (const o of ops) {
     const cs = targets(o.clip);
-    const need = ['trim', 'delete_clip', 'move_clip', 'speed', 'volume', 'filter', 'transition'].includes(o.op);
+    const need = ['trim', 'delete_clip', 'move_clip', 'speed', 'volume', 'filter', 'transition', 'effect', 'motion', 'mirror', 'voice', 'adjust'].includes(o.op);
     if (need && !cs.length) { rejected.push(`${o.op}: אין קליפ מספר ${o.clip}`); continue; }
     switch (o.op) {
       case 'trim': for (const c of cs) {
@@ -130,6 +135,25 @@ export function applyOps(p: Project, ops: Op[]): { draft: Project; rejected: str
         break;
       }
       case 'delete_captions': d.texts = d.texts.filter((x) => !x.caption); break;
+      case 'effect':
+        if (!EFFECT_LIST.some((e) => e.id === o.name)) { rejected.push(`effect: אין אפקט בשם ${o.name}`); break; }
+        for (const c of cs) c.effect = o.name as EffectId;
+        break;
+      case 'motion':
+        if (!MOTION_LIST.some((m) => m.id === o.name)) { rejected.push(`motion: אין תנועה בשם ${o.name}`); break; }
+        for (const c of cs) { c.motion = o.name as MotionId; c.motionStrength = clamp(o.value ?? c.motionStrength ?? 0.5, 0.1, 1); }
+        break;
+      case 'mirror': for (const c of cs) c.flip = !c.flip; break;
+      case 'voice':
+        if (!VOICE_FX.some((v) => v.id === o.name)) { rejected.push(`voice: אין אפקט קול בשם ${o.name}`); break; }
+        for (const c of cs) c.voice = o.name as VoiceFx;
+        break;
+      case 'adjust': {
+        const key = o.name as keyof Adjust;
+        if (!['brightness', 'contrast', 'saturation', 'warmth'].includes(key)) { rejected.push(`adjust: לא מכיר ${o.name}`); break; }
+        for (const c of cs) c.adjust = { ...(c.adjust ?? { brightness: 0, contrast: 0, saturation: 0, warmth: 0 }), [key]: clamp(o.value ?? 0, -1, 1) };
+        break;
+      }
       case 'caption_style': for (const t of d.texts) if (t.caption) {
         if (o.size != null) t.size = clamp(o.size, 40, 140);
         if (o.y != null) t.y = clamp(o.y, 0.15, 0.78);
@@ -162,6 +186,11 @@ export function diff(a: Project, b: Project): string[] {
     if (old.c.volume !== c.volume || old.c.muted !== c.muted) out.push(`${n}: ${c.muted ? 'הושתק' : `עוצמה ${Math.round(c.volume * 100)}%`}`);
     if (old.c.filter !== c.filter) out.push(`${n}: פילטר ${fname(c.filter)}`);
     if (old.c.transition !== c.transition) out.push(`${n}: מעבר ${fname(c.transition)}`);
+    if ((old.c.effect ?? 'none') !== (c.effect ?? 'none')) out.push(`${n}: אפקט ${EFFECT_LIST.find((e) => e.id === c.effect)?.label ?? 'ללא'}`);
+    if ((old.c.motion ?? 'none') !== (c.motion ?? 'none')) out.push(`${n}: תנועה ${MOTION_LIST.find((m) => m.id === c.motion)?.label ?? 'ללא'}`);
+    if (!!old.c.flip !== !!c.flip) out.push(`${n}: ${c.flip ? 'הפוך במראה' : 'בלי מראה'}`);
+    if ((old.c.voice ?? 'none') !== (c.voice ?? 'none')) out.push(`${n}: אפקט קול ${VOICE_FX.find((v) => v.id === c.voice)?.label ?? 'רגיל'}`);
+    if (JSON.stringify(old.c.adjust ?? null) !== JSON.stringify(c.adjust ?? null)) out.push(`${n}: התאמת צבע השתנתה`);
   }
   const ta = new Map(a.texts.map((t) => [t.id, t])), tb = new Map(b.texts.map((t) => [t.id, t]));
   const capsA = a.texts.filter((t) => t.caption).length, capsB = b.texts.filter((t) => t.caption).length;

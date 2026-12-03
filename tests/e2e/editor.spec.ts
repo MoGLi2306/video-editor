@@ -517,3 +517,29 @@ test('sound effects, voice effects and keyword captions', async ({ page, browser
   await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 90_000 });
   expect(errors).toEqual([]);
 });
+
+test('edit chat knows the new tools: effect, motion, mirror, voice and colour', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  let prompt = '';
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => {
+    prompt = r.request().postDataJSON().contents[0].parts[0].text;
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+      understood: true, reply: 'מוסיף VHS, זום, מראה, קול נקי ובהירות.',
+      operations: [{ op: 'effect', clip: 1, name: 'vhs' }, { op: 'motion', clip: 1, name: 'zoom-in' }, { op: 'mirror', clip: 2 },
+        { op: 'voice', clip: 0, name: 'clean' }, { op: 'adjust', clip: 1, name: 'brightness', value: 0.3 }] }) }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוסיף VHS לקליפ הראשון');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  const bubble = page.locator('.bubble.ai').last();
+  for (const t of ['אפקט VHS', 'תנועה זום פנימה', 'הפוך במראה', 'אפקט קול קול נקי', 'התאמת צבע השתנתה']) await expect(bubble).toContainText(t);
+  expect(prompt).toContain('effect {clip, name}');
+  await bubble.getByRole('button', { name: 'אישור' }).click();
+  await expect(bubble).toContainText('בוצע');
+});
