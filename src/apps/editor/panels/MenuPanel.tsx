@@ -1,7 +1,6 @@
 // App menu: new project, storage use, diagnostics.
 import { useEffect, useState } from 'preact/hooks';
-import { resetProject } from '../../../project/store';
-import { panel, select } from '../state';
+import { panel } from '../state';
 import { Icon } from '../ui/icons';
 
 export function MenuPanel() {
@@ -19,9 +18,7 @@ export function MenuPanel() {
         <button class="icon-btn" aria-label="סגור" onClick={() => (panel.value = null)}><Icon name="close" size={20} /></button>
       </header>
       <div class="sheet-body menu">
-        <button class="menu-item" onClick={() => {
-          if (confirm('להתחיל פרויקט חדש? הפרויקט הנוכחי יימחק.')) { resetProject(); select(null); }
-        }}>פרויקט חדש</button>
+        <button class="menu-item" onClick={() => (panel.value = 'projects')}>הפרויקטים שלי (חדש, פתיחה, שכפול)</button>
         <button class="menu-item" onClick={() => (panel.value = 'ai-settings')}>הגדרות AI (Gemini)</button>
         <a class="menu-item" href="./diagnostics.html">אבחון: בדיקת הטלפון ושליחת דוח</a>
         <button class="menu-item" onClick={() => (panel.value = 'storage')}>אחסון, גיבוי ודוח שגיאות</button>

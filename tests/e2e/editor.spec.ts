@@ -319,8 +319,9 @@ test('storage: backup the project to a file and restore it', async ({ page, brow
   // start a new project, then restore
   page.on('dialog', (d) => d.accept());
   await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
-  await page.getByRole('button', { name: 'תפריט' }).click();
-  await page.getByRole('button', { name: 'פרויקט חדש' }).click();
+  await page.getByRole('button', { name: 'הפרויקטים שלי' }).first().click();
+  await page.locator('.sheet').getByRole('button', { name: 'פרויקט חדש' }).click();
+
   await expect(page.locator('.clip')).toHaveCount(0);
   await page.getByRole('button', { name: 'תפריט' }).click();
   await page.getByRole('button', { name: 'אחסון, גיבוי ודוח שגיאות' }).click();
@@ -386,5 +387,32 @@ test('layers, motion, effects and music: added from the toolbar and exported', a
   await page.locator('.export-btn').click();
   await page.getByRole('button', { name: 'התחל ייצוא' }).click();
   await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 120_000 });
+  expect(errors).toEqual([]);
+});
+
+test('projects: a new project keeps the old one, both can be reopened', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.proj-name').click();
+  await page.locator('.sheet').getByRole('button', { name: 'פרויקט חדש' }).click();
+  await expect(page.locator('.clip')).toHaveCount(0);
+  await expect(page.locator('.proj-name')).toHaveText('פרויקט 2');
+  await page.locator('.proj-name').click();
+  await expect(page.locator('.project-list li')).toHaveCount(1); // the empty new one is not listed until it has content
+  await page.locator('.project-open').first().click();
+  await expect(page.locator('.clip')).toHaveCount(2, { timeout: 15_000 });
+  // survives a reload
+  await page.reload();
+  await expect(page.locator('.clip')).toHaveCount(2, { timeout: 15_000 });
+  // duplicate, then delete the copy
+  await page.locator('.proj-name').click();
+  await page.getByRole('button', { name: 'שכפול' }).first().click();
+  await expect(page.locator('.project-list li')).toHaveCount(2);
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.project-list li').nth(1).getByRole('button', { name: 'מחיקה' }).click();
+  await expect(page.locator('.project-list li')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

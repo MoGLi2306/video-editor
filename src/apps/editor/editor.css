@@ -282,3 +282,14 @@ input[type='range'] { width: 100%; accent-color: var(--sun); height: 32px; }
 .stage-pip { position: absolute; object-fit: cover; box-shadow: 0 4px 16px rgba(0,0,0,.45); pointer-events: none; }
 .pill-overlay { background: #c2410c; }
 .timeline:has(.track-pip) { height: 208px; }
+
+/* ---------- projects ---------- */
+.project-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.project-list li { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border-radius: 14px; padding: 4px 6px; border: 2px solid transparent; }
+.project-list li.current { border-color: var(--sun); }
+.project-open { flex: 1; display: grid; gap: 2px; text-align: start; background: none; border: 0; color: var(--text); font: inherit; padding: 10px 8px; cursor: pointer; min-width: 0; }
+.project-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-meta { color: var(--muted); font-size: 0.8rem; }
+.project-actions { display: flex; }
+.project-actions button { width: 40px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.proj-name { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 6px 2px; }

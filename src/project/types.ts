@@ -112,7 +112,7 @@ export interface Project {
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function emptyProject(): Project {
-  return { version: 1, id: uid(), name: 'פרויקט חדש', media: {}, clips: [], texts: [], audio: [], updatedAt: Date.now() };
+  return { version: 1, id: uid(), name: 'הפרויקט הראשון שלי', media: {}, clips: [], texts: [], audio: [], updatedAt: Date.now() };
 }
 
 // ---------- speed ramps ----------

@@ -9,6 +9,7 @@ import { addClips } from './actions';
 import { SpeedPanel, VolumePanel, FramePanel, MotionPanel } from './panels/ClipPanels';
 import { MenuPanel } from './panels/MenuPanel';
 import { OverlayPanel } from './panels/OverlayPanel';
+import { ProjectsPanel } from './panels/ProjectsPanel';
 import { FilterPanel, TransitionPanel, ClipEffectPanel } from '../../features/effects/EffectPanels';
 import { TextEditPanel, TextStylePanel, TextAnimPanel } from '../../features/text/TextPanels';
 import { AudioVolumePanel, RecordPanel } from '../../features/audio/AudioPanels';
@@ -25,7 +26,7 @@ const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel, motion: MotionPanel, effect: ClipEffectPanel, overlay: OverlayPanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel, motion: MotionPanel, effect: ClipEffectPanel, overlay: OverlayPanel, projects: ProjectsPanel,
 } as const;
 
 export function App() {
@@ -35,6 +36,7 @@ export function App() {
     <div class="editor">
       <header class="topbar">
         <button class="icon-btn" aria-label="תפריט" onClick={() => (panel.value = 'menu')}><Icon name="menu" /></button>
+        <button class="proj-name" onClick={() => (panel.value = 'projects')} aria-label="הפרויקטים שלי">{project.value.name}</button>
         <div class="history">
           <button class="icon-btn" aria-label="בטל" disabled={!canUndo.value} onClick={undo}><Icon name="undo" /></button>
           <button class="icon-btn" aria-label="בצע שוב" disabled={!canRedo.value} onClick={redo}><Icon name="redo" /></button>
