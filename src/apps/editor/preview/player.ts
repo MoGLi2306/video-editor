@@ -38,6 +38,7 @@ export class Player {
   private activeClipId: string | null = null;
   private nextClipId: string | null = null;
   private raf = 0;
+  private lastTick = 0;
   private audios = new Map<string, HTMLAudioElement>();
   onFrame: (t: number) => void = () => {};
 
@@ -107,6 +108,7 @@ export class Player {
     void this.video.play().catch((e) => console.warn('play failed', e));
     this.syncAudio(true);
     cancelAnimationFrame(this.raf);
+    this.lastTick = 0;
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -124,10 +126,15 @@ export class Player {
     const p = project.value;
     const at = clipAt(p, time.value);
     const { starts, duration } = timeline.value;
+    const now = performance.now();
+    const dt = this.lastTick ? (now - this.lastTick) / 1000 : 0;
+    this.lastTick = now;
     if (at) {
       const v = this.video;
-      const t = starts[at.index] + localAt(at.clip, v.currentTime);
-      v.playbackRate = Math.max(0.1, Math.min(8, rateAt(at.clip, t - starts[at.index])));
+      // a freeze frame: the video stays paused on its frame while the clock moves on
+      if (at.clip.freeze && !v.paused) v.pause();
+      const t = at.clip.freeze ? time.value + dt : starts[at.index] + localAt(at.clip, v.currentTime);
+      if (!at.clip.freeze) v.playbackRate = Math.max(0.1, Math.min(8, rateAt(at.clip, t - starts[at.index])));
       const end = starts[at.index] + clipLength(at.clip);
       if (t >= end - 0.02 || v.ended) {
         if (at.index + 1 < p.clips.length) {

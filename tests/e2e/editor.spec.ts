@@ -453,3 +453,30 @@ test('silences and beats: remove quiet parts, cut clips to the music beat, adjus
   await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 90_000 });
   expect(errors).toEqual([]);
 });
+
+test('freeze frame, mirror, replace, emoji and 60fps export', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP) || !existsSync(`${FIX}/portrait-30fps.mp4`), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.clip').first().click();
+  await page.locator('.tool', { hasText: 'עצירת תמונה' }).click();
+  await expect(page.locator('.clip')).toHaveCount(3);
+  await page.locator('.clip').nth(2).click(); // an unselected clip (tapping the selected one deselects it)
+  await page.locator('.tool', { hasText: 'מראה' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.tool', { hasText: 'החלפה' }).click();
+  await (await chooser).setFiles(`${FIX}/portrait-30fps.mp4`);
+  await expect(page.locator('.toast')).toContainText('הוחלף', { timeout: 20_000 });
+  await page.locator('.tool.back').click();
+  await page.locator('.tool', { hasText: 'טקסט' }).click();
+  await page.locator('.emoji').first().click();
+  await expect(page.locator('.text-input')).toHaveValue(/😍/);
+  await page.locator('.done').click();
+  await page.locator('.export-btn').click();
+  await page.locator('.chip', { hasText: '60' }).click();
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 120_000 });
+  expect(errors).toEqual([]);
+});

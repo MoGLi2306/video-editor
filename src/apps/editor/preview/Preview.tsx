@@ -17,6 +17,7 @@ export function Preview() {
   const pip = useRef<HTMLVideoElement>(null);
   const images = useRef(new Map<string, ImageBitmap | 'loading'>());
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const snap = useRef({ x: false, y: false });
 
   useEffect(() => {
     player.attach(a.current!, b.current!);
@@ -73,6 +74,7 @@ export function Preview() {
       st.style.setProperty('--zoom', String(tr.zoom * fx.zoom));
       st.style.setProperty('--dx', `${fx.dx * k}px`);
       st.style.setProperty('--dy', `${fx.dy * k}px`);
+      st.style.setProperty('--flip', at.clip.flip ? '-1' : '1');
     }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -84,6 +86,12 @@ export function Preview() {
     paintLayers(g, t, W, H, k);
     drawTexts(g, p.texts, t, k);
     const sel = selection.value;
+    if (drag.current && (snap.current.x || snap.current.y)) {
+      g.strokeStyle = '#ffc861';
+      g.lineWidth = 1.5;
+      if (snap.current.x) { g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke(); }
+      if (snap.current.y) { g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); }
+    }
     if (sel?.kind === 'text' || drag.current) {
       g.strokeStyle = 'rgba(255,255,255,.35)';
       g.setLineDash([4, 4]);
@@ -147,12 +155,20 @@ export function Preview() {
     const r = stage.current!.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width + d.dx, y = (e.clientY - r.top) / r.height + d.dy;
     const tx = project.value.texts.find((q) => q.id === d.id);
-    if (tx) { tx.x = clamp(x, SAFE.left, SAFE.right); tx.y = clamp(y, SAFE.top, SAFE.bottom); paint(time.value); }
+    if (tx) {
+      // snap to the centre lines (and the TikTok-safe middle), with a guide while snapped
+      const sx = Math.abs(x - 0.5) < 0.025, sy = Math.abs(y - 0.5) < 0.02;
+      snap.current = { x: sx, y: sy };
+      tx.x = sx ? 0.5 : clamp(x, SAFE.left, SAFE.right);
+      tx.y = sy ? 0.5 : clamp(y, SAFE.top, SAFE.bottom);
+      paint(time.value);
+    }
   }
   function onPointerUp() {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
+    snap.current = { x: false, y: false };
     const tx = project.value.texts.find((q) => q.id === d.id);
     if (tx) { const { x, y } = tx; change((p) => { const q = p.texts.find((z) => z.id === d.id)!; q.x = x; q.y = y; }); }
   }

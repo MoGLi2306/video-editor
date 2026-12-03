@@ -13,6 +13,8 @@ type Phase = 'setup' | 'running' | 'done' | 'error';
 export function ExportPanel() {
   const [phase, setPhase] = useState<Phase>('setup');
   const [withMusic, setWithMusic] = useState(true);
+  const [fps, setFps] = useState<30 | 60>(30);
+  const [best, setBest] = useState(false);
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -36,7 +38,7 @@ export function ExportPanel() {
     try {
       for (const t of project.value.texts) await ensureFont(t.font, t.bold);
       const out = await renderProject(project.value, {
-        withMusic, signal: abort.current.signal,
+        withMusic, fps, best, signal: abort.current.signal,
         onProgress: (p, l) => { setProgress(p); setLabel(l); },
       });
       setFile(out);
@@ -74,7 +76,13 @@ export function ExportPanel() {
       </header>
       <div class="sheet-body">
         {phase === 'setup' && <>
-          <p class="note">הסרטון יישמר באיכות TikTok: ‏1080x1920, ‏30 פריימים לשנייה.</p>
+          <p class="note">הסרטון יישמר ב-1080x1920 (גודל TikTok).</p>
+          <p class="field-label">פריימים לשנייה</p>
+          <div class="chips">
+            <button class={`chip ${fps === 30 ? 'on' : ''}`} onClick={() => setFps(30)}>30 (מהיר יותר)</button>
+            <button class={`chip ${fps === 60 ? 'on' : ''}`} onClick={() => setFps(60)}>60 (חלק יותר)</button>
+          </div>
+          <button class={`toggle ${best ? 'on' : ''}`} aria-pressed={best} onClick={() => setBest(!best)}>{best ? 'איכות מקסימלית (קובץ גדול יותר)' : 'איכות רגילה'}</button>
           {hasMusic && (
             <button class={`toggle ${!withMusic ? 'on' : ''}`} aria-pressed={!withMusic} onClick={() => setWithMusic(!withMusic)}>
               {withMusic ? 'עם המוזיקה' : 'בלי המוזיקה (אוסיף מוזיקה ב-TikTok)'}

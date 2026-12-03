@@ -2,7 +2,7 @@
 // Video is decoded clip by clip in streaming order; audio is mixed offline and encoded once.
 import {
   Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink,
-  QUALITY_HIGH, type StreamTargetChunk, type VideoSample,
+  QUALITY_HIGH, QUALITY_VERY_HIGH, type StreamTargetChunk, type VideoSample,
 } from 'mediabunny';
 import { OUTPUT, clipLength, layout, sourceAt, type Overlay, type Project } from '../project/types';
 import { openInput } from './input';
@@ -13,7 +13,9 @@ let blurCanvas: OffscreenCanvas | null = null;
 import { opfsWritable } from './storage';
 import { prepareAac } from './export';
 
-export interface RenderOptions { withMusic: boolean; onProgress: (p: number, label: string) => void; signal: AbortSignal }
+export interface RenderOptions { withMusic: boolean; onProgress: (p: number, label: string) => void; signal: AbortSignal; fps?: 30 | 60; best?: boolean }
+/** Frame rate of the export being made (30 or 60). */
+let FPS: number = OUTPUT.fps;
 const SR = 48000;
 const FADE = 0.03; // 30ms fade at every cut
 
@@ -54,7 +56,7 @@ export async function mixAudio(p: Project, { withMusic, signal, sampleRate = SR,
   const c1 = new OfflineAudioContext(channels, frames, sampleRate);
   for (let i = 0; i < p.clips.length; i++) {
     const c = p.clips[i];
-    if (c.muted || !p.media[c.mediaId]?.hasAudio || (c.ramp && c.ramp !== 'none')) continue; // ramped clips are silent (sound can't follow the curve)
+    if (c.muted || c.freeze || !p.media[c.mediaId]?.hasAudio || (c.ramp && c.ramp !== 'none')) continue; // ramped clips are silent (sound can't follow the curve)
     await place(c1, c1.destination, c.mediaId, c.in, c.out, starts[i], c.speed, c.volume);
   }
   const clipMix = await c1.startRendering();
@@ -141,6 +143,8 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
   const { starts, duration } = layout(p);
   if (!p.clips.length || duration <= 0) throw new Error('אין קליפים לייצוא');
   const { signal, onProgress } = opts;
+  FPS = opts.fps ?? OUTPUT.fps;
+  const quality = opts.best ? QUALITY_VERY_HIGH : QUALITY_HIGH;
 
   await prepareAac();
   const fh = await opfsWritable('export.mp4');
@@ -150,9 +154,9 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
 
   const canvas = new OffscreenCanvas(OUTPUT.width, OUTPUT.height);
   const g = canvas.getContext('2d')!;
-  const video = new CanvasSource(canvas, { codec: 'avc', quality: QUALITY_HIGH, keyFrameInterval: 2 });
-  output.addVideoTrack(video, { frameRate: OUTPUT.fps });
-  const audio = new AudioBufferSource({ codec: 'aac', quality: QUALITY_HIGH });
+  const video = new CanvasSource(canvas, { codec: 'avc', quality, keyFrameInterval: 2 });
+  output.addVideoTrack(video, { frameRate: FPS });
+  const audio = new AudioBufferSource({ codec: 'aac', quality });
   output.addAudioTrack(audio);
   await output.start();
 
@@ -163,7 +167,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
     audio.close();
 
     const cuts = cutsOf(p.clips, starts);
-    const total = Math.round(duration * OUTPUT.fps);
+    const total = Math.round(duration * FPS);
     let frame = 0;
     layers = await openLayers(p, total);
     for (let i = 0; i < p.clips.length; i++) {
@@ -177,16 +181,16 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
         if (!track) throw new Error('אין וידאו בקליפ');
         const sink = new VideoSampleSink(track);
         const first = await track.getFirstTimestamp();
-        const end = Math.round((starts[i] + clipLength(c)) * OUTPUT.fps);
+        const end = Math.round((starts[i] + clipLength(c)) * FPS);
         const times: number[] = [];
-        for (let fr = frame; fr < end; fr++) times.push(first + sourceAt(c, fr / OUTPUT.fps - starts[i]));
+        for (let fr = frame; fr < end; fr++) times.push(first + sourceAt(c, fr / FPS - starts[i]));
         const len = Math.max(0.001, clipLength(c));
         // In slow motion the same source frame can come back twice, so close a frame only when a new one arrives.
         let prev: VideoSample | null = null;
         for await (const sample of sink.samplesAtTimestamps(times)) {
           if (prev && sample !== prev) { prev.close(); prev = null; }
           if (signal.aborted) throw new DOMException('canceled', 'AbortError');
-          const t = frame / OUTPUT.fps;
+          const t = frame / FPS;
           const tr = transitionAt(t, cuts);
           const r = sourceRect(m.width, m.height, frameAt(c, (t - starts[i]) / len));
           g.save();
@@ -196,6 +200,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
             const fx = effectMotion(c.effect, t - starts[i]);
             const zoom = tr.zoom * fx.zoom;
             g.translate(fx.dx, fx.dy);
+            if (c.flip) { g.translate(OUTPUT.width, 0); g.scale(-1, 1); }
             if (zoom !== 1) {
               g.translate(OUTPUT.width / 2, OUTPUT.height / 2);
               g.scale(zoom, zoom);
@@ -223,7 +228,7 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
           await drawLayers(g, layers, frame);
           if (tr.overlay) { g.globalAlpha = tr.alpha; g.fillStyle = tr.overlay; g.fillRect(0, 0, OUTPUT.width, OUTPUT.height); g.globalAlpha = 1; }
           drawTexts(g, p.texts, t, 1);
-          await video.add(t, 1 / OUTPUT.fps);
+          await video.add(t, 1 / FPS);
           frame++;
           if (frame % 5 === 0) onProgress(frame / total, `מייצא… ${Math.round((frame / total) * 100)}%`);
         }
@@ -265,8 +270,8 @@ async function openLayers(p: Project, total: number): Promise<Layer[]> {
   for (const o of p.overlays ?? []) {
     const m = p.media[o.mediaId], f = getFile(o.mediaId);
     if (!m || !f) continue;
-    const f0 = Math.max(0, Math.round(o.start * OUTPUT.fps));
-    const f1 = Math.min(total, Math.round((o.start + (o.out - o.in)) * OUTPUT.fps));
+    const f0 = Math.max(0, Math.round(o.start * FPS));
+    const f1 = Math.min(total, Math.round((o.start + (o.out - o.in)) * FPS));
     if (f1 <= f0) continue;
     if (m.kind === 'image') { out.push({ o, w: m.width, h: m.height, f0, f1, img: await createImageBitmap(f) }); continue; }
     const input = openInput(f);
@@ -274,7 +279,7 @@ async function openLayers(p: Project, total: number): Promise<Layer[]> {
     if (!track) { input.dispose(); continue; }
     const first = await track.getFirstTimestamp();
     const times: number[] = [];
-    for (let fr = f0; fr < f1; fr++) times.push(first + o.in + (fr / OUTPUT.fps - o.start));
+    for (let fr = f0; fr < f1; fr++) times.push(first + o.in + (fr / FPS - o.start));
     out.push({ o, w: m.width, h: m.height, f0, f1, input, gen: new VideoSampleSink(track).samplesAtTimestamps(times), cur: null });
   }
   return out;

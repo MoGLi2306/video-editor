@@ -31,6 +31,9 @@ const P: Record<string, string> = {
   adjust: 'M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4',
   silence: 'M3 12h3l2-5 2 10 2-5h2M16 9l5 6M21 9l-5 6',
   beat: 'M4 18V9M9 18V5M14 18v-6M19 18V8M3 21h18',
+  freeze: 'M12 3v18M5 7l14 10M19 7L5 17',
+  mirror: 'M12 3v18M9 7L4 17h5zM15 7l5 10h-5z',
+  replace: 'M4 8h12l-3-3M20 16H8l3 3',
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {

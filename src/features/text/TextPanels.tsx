@@ -13,6 +13,7 @@ function useText(): TextItem | undefined {
 const edit = (id: string, f: (t: TextItem) => void) => live((p) => { const t = p.texts.find((x) => x.id === id); if (t) f(t); });
 const set = (id: string, f: (t: TextItem) => void) => change((p) => { const t = p.texts.find((x) => x.id === id); if (t) f(t); });
 
+const EMOJI = ['😍', '🔥', '😂', '🤯', '❤️', '✨', '✈️', '🏔️', '🌎', '🦙', '🌮', '📍', '📸', '🎒', '☀️', '👀'];
 const COLORS = ['#ffffff', '#000000', '#ffc861', '#ff5d5d', '#4fd1c5', '#6aa8ff', '#b28cff', '#ff8fd0'];
 
 export function TextEditPanel() {
@@ -22,6 +23,11 @@ export function TextEditPanel() {
     <Sheet title="עריכת טקסט" help="כתוב את הטקסט. שורה חדשה עם Enter. גרור את הטקסט על התמונה כדי להזיז אותו.">
       <textarea class="text-input" rows={3} dir="auto" value={t.text}
         onInput={(e) => edit(t.id, (x) => (x.text = (e.target as HTMLTextAreaElement).value))} />
+      <div class="emoji-row" aria-label="אימוג'י">
+        {EMOJI.map((e) => (
+          <button key={e} class="emoji" onClick={() => set(t.id, (x) => (x.text = `${x.text}${x.text.endsWith(' ') || !x.text ? '' : ' '}${e}`))}>{e}</button>
+        ))}
+      </div>
       <Slider label="משך" value={t.duration} min={0.5} max={15} step={0.1} format={(v) => `${v.toFixed(1)} שנ׳`}
         onInput={(v) => edit(t.id, (x) => (x.duration = v))} />
     </Sheet>

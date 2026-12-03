@@ -49,6 +49,10 @@ export interface Clip {
   effect?: EffectId;
   /** Colour adjust, each -1..1 (0 = unchanged). */
   adjust?: Adjust;
+  /** Mirror the picture left-right. */
+  flip?: boolean;
+  /** A held still frame of the source at `in`, lasting this many seconds. */
+  freeze?: number;
 }
 
 export interface TextItem {
@@ -144,10 +148,11 @@ function rampTable(ramp: RampId): Float64Array {
 }
 const hasRamp = (c: Clip) => !!c.ramp && c.ramp !== 'none';
 
-export const clipLength = (c: Clip) => ((c.out - c.in) / c.speed) * (hasRamp(c) ? rampTable(c.ramp!)[N] : 1);
+export const clipLength = (c: Clip) => (c.freeze ? c.freeze : ((c.out - c.in) / c.speed) * (hasRamp(c) ? rampTable(c.ramp!)[N] : 1));
 
 /** Source time for a local (output) time inside the clip. */
 export function sourceAt(c: Clip, local: number): number {
+  if (c.freeze) return c.in; // a held still frame
   if (!hasRamp(c)) return c.in + local * c.speed;
   const tab = rampTable(c.ramp!);
   const base = (c.out - c.in) / c.speed;
@@ -160,6 +165,7 @@ export function sourceAt(c: Clip, local: number): number {
 
 /** Local (output) time for a source time inside the clip (inverse of sourceAt). */
 export function localAt(c: Clip, source: number): number {
+  if (c.freeze) return 0;
   if (!hasRamp(c)) return (source - c.in) / c.speed;
   const tab = rampTable(c.ramp!);
   const p = Math.max(0, Math.min(1, (source - c.in) / Math.max(1e-9, c.out - c.in))) * N;
@@ -169,6 +175,7 @@ export function localAt(c: Clip, source: number): number {
 
 /** Playback rate at a local time (for the live preview). */
 export function rateAt(c: Clip, local: number): number {
+  if (c.freeze) return 0;
   return c.speed * (hasRamp(c) ? rampRate(c.ramp, (sourceAt(c, local) - c.in) / Math.max(1e-9, c.out - c.in)) : 1);
 }
 

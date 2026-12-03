@@ -1,7 +1,7 @@
 // Bottom toolbar. Its tools change with what is selected (nothing, a clip, a text or an audio item).
 import { selection, panel, select, type Panel } from '../state';
 import { Icon } from '../ui/icons';
-import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, removeSilences, splitAtPlayhead } from '../actions';
+import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, freezeFrame, removeSilences, replaceClip, splitAtPlayhead, toggleMirror } from '../actions';
 import { change, project } from '../../../project/store';
 
 interface Tool { icon: string; label: string; run: () => void }
@@ -34,6 +34,9 @@ function clipTools(): Tool[] {
     { icon: 'sparkle', label: 'אפקט', run: open('effect') },
     { icon: 'filter', label: 'פילטר', run: open('filter') },
     { icon: 'adjust', label: 'התאמה', run: open('adjust') },
+    { icon: 'freeze', label: 'עצירת תמונה', run: freezeFrame },
+    { icon: 'mirror', label: 'מראה', run: toggleMirror },
+    { icon: 'replace', label: 'החלפה', run: () => void replaceClip() },
     { icon: 'duplicate', label: 'שכפול', run: duplicateSelected },
     { icon: 'trash', label: 'מחיקה', run: deleteSelected },
   ];

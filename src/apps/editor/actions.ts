@@ -213,3 +213,55 @@ export async function removeSilences(all: boolean) {
   select(null);
   say(`הוסרו ${removed.toFixed(1)} שניות של שקט. אפשר לבטל עם ↶.`);
 }
+
+export function toggleMirror() {
+  const c = selectedClip();
+  if (!c) return;
+  change((p) => { const x = p.clips.find((q) => q.id === c.id)!; x.flip = !x.flip; });
+}
+
+/** Holds the frame under the playhead for 2 seconds (splits the clip there and inserts a still). */
+export function freezeFrame() {
+  const p = project.value;
+  const at = clipAt(p, time.value);
+  if (!at) return;
+  const c = at.clip;
+  const len = clipLength(c);
+  change((d) => {
+    const i = d.clips.findIndex((q) => q.id === c.id);
+    const still: Clip = { ...structuredClone(d.clips[i]), id: uid(), in: at.source, out: at.source + 0.1, freeze: 2, ramp: 'none', transition: 'none', motion: 'none' };
+    if (at.local > 0.1 && len - at.local > 0.1) {
+      const second: Clip = { ...structuredClone(d.clips[i]), id: uid(), in: at.source, transition: 'none' };
+      d.clips[i].out = at.source;
+      d.clips.splice(i + 1, 0, still, second);
+    } else {
+      d.clips.splice(at.local <= 0.1 ? i : i + 1, 0, still);
+    }
+  });
+  say('נוספה עצירת תמונה של 2 שניות');
+}
+
+/** Swaps the selected clip's video for another file, keeping its place, length and settings. */
+export async function replaceClip() {
+  const c = selectedClip();
+  if (!c) return;
+  const [f] = await pickFiles('video/*,.mp4,.mov', false);
+  if (!f) return;
+  busy.value = 'מחליף קליפ…';
+  const id = uid();
+  try {
+    const m = await importVideo(f, id, markStored(id));
+    change((p) => {
+      p.media[id] = m;
+      const x = p.clips.find((q) => q.id === c.id)!;
+      const want = (x.out - x.in);
+      x.mediaId = id; x.in = 0; x.out = Math.min(m.duration, Math.max(0.5, want)); x.freeze = undefined;
+      const used = new Set([...p.clips.map((q) => q.mediaId), ...p.audio.map((a) => a.mediaId), ...(p.overlays ?? []).map((o) => o.mediaId)]);
+      for (const k of Object.keys(p.media)) if (!used.has(k)) delete p.media[k];
+    });
+    say('הקליפ הוחלף. הוא נשאר באותו מקום ובאותו אורך.');
+  } catch (e) {
+    say(e instanceof Error ? e.message : String(e), 5000);
+  }
+  busy.value = null;
+}
