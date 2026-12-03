@@ -1,4 +1,5 @@
 // Export: renders the project to MP4 and hands it to the share sheet ("Save Video") or Files.
+import { OUTPUT } from '../../project/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, saveNow } from '../../project/store';
 import { renderProject } from '../../engine/render';
@@ -76,7 +77,7 @@ export function ExportPanel() {
       </header>
       <div class="sheet-body">
         {phase === 'setup' && <>
-          <p class="note">הסרטון יישמר ב-1080x1920 (גודל TikTok).</p>
+          <p class="note">הסרטון יישמר ב-{OUTPUT.width}x{OUTPUT.height}. אפשר לשנות צורה בכלי "פורמט".</p>
           <p class="field-label">פריימים לשנייה</p>
           <div class="chips">
             <button class={`chip ${fps === 30 ? 'on' : ''}`} onClick={() => setFps(30)}>30 (מהיר יותר)</button>

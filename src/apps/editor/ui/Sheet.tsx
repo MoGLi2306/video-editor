@@ -5,9 +5,9 @@ import { panel } from '../state';
 import { commit } from '../../../project/store';
 import { Icon } from './icons';
 
-export function Sheet({ title, help, children }: { title: string; help: string; children: ComponentChildren }) {
+export function Sheet({ title, help, children, onDone }: { title: string; help: string; children: ComponentChildren; onDone?: () => void }) {
   const [showHelp, setShowHelp] = useState(false);
-  const close = () => { commit(); panel.value = null; };
+  const close = onDone ?? (() => { commit(); panel.value = null; });
   return (
     <div class="sheet" role="dialog" aria-label={title}>
       <header class="sheet-head">

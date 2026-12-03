@@ -1,12 +1,14 @@
 // Project state with undo/redo and debounced autosave to IndexedDB.
-import { signal, computed } from '@preact/signals';
+import { signal, computed, effect } from '@preact/signals';
 import { get, set, del } from 'idb-keyval';
-import { emptyProject, layout, validate, type Project } from './types';
+import { emptyProject, layout, validate, setOutputFormat, type Project } from './types';
 
 const KEY = 'project:current';
 const MAX_HISTORY = 100;
 
 export const project = signal<Project>(emptyProject());
+// the output size (and so the preview shape and the export) always follows the open project's format
+effect(() => setOutputFormat(project.value.format));
 const past: Project[] = [];
 const future: Project[] = [];
 export const canUndo = signal(false);

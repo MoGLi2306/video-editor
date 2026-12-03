@@ -1,5 +1,5 @@
 // Bottom toolbar. Its tools change with what is selected (nothing, a clip, a text or an audio item).
-import { selection, panel, select, type Panel } from '../state';
+import { selection, panel, select, fitQueue, type Panel } from '../state';
 import { Icon } from '../ui/icons';
 import { addClips, addLayer, addMusic, addText, deleteSelected, duplicateSelected, freezeFrame, removeSilences, replaceClip, splitAtPlayhead, toggleMirror } from '../actions';
 import { change, project } from '../../../project/store';
@@ -19,6 +19,7 @@ function rootTools(): Tool[] {
     { icon: 'mic', label: 'הקלטת קול', run: open('record') },
     { icon: 'voice', label: 'קול AI', run: open('voice') },
     { icon: 'sfx', label: 'אפקטים קוליים', run: open('sfx') },
+    { icon: 'frame', label: 'פורמט', run: () => { fitQueue.value = null; open('format')(); } },
     { icon: 'filter', label: 'פילטר לכולם', run: open('filter') },
     { icon: 'silence', label: 'הסר שתיקות', run: () => void removeSilences(true) },
   ];

@@ -15,6 +15,7 @@ import { TextEditPanel, TextStylePanel, TextAnimPanel } from '../../features/tex
 import { AudioVolumePanel, RecordPanel } from '../../features/audio/AudioPanels';
 import { BeatPanel } from '../../features/audio/BeatPanel';
 import { SfxPanel } from '../../features/audio/SfxPanel';
+import { FormatPanel } from '../../features/format/FormatPanel';
 import { ExportPanel } from '../../features/export/ExportPanel';
 import { AiSettingsPanel } from '../../features/ai/AiSettingsPanel';
 import { ConsentDialog } from '../../features/ai/consent';
@@ -28,7 +29,7 @@ const PANELS = {
   speed: SpeedPanel, volume: VolumePanel, frame: FramePanel, filter: FilterPanel, transition: TransitionPanel,
   'text-edit': TextEditPanel, 'text-style': TextStylePanel, 'text-anim': TextAnimPanel,
   'audio-volume': AudioVolumePanel, record: RecordPanel, export: ExportPanel, menu: MenuPanel,
-  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel, motion: MotionPanel, effect: ClipEffectPanel, overlay: OverlayPanel, projects: ProjectsPanel, adjust: AdjustPanel, beats: BeatPanel, sfx: SfxPanel,
+  'ai-settings': AiSettingsPanel, captions: CaptionsPanel, voice: VoicePanel, 'auto-edit': AutoEditPanel, chat: ChatPanel, storage: StoragePanel, motion: MotionPanel, effect: ClipEffectPanel, overlay: OverlayPanel, projects: ProjectsPanel, adjust: AdjustPanel, beats: BeatPanel, sfx: SfxPanel, format: FormatPanel,
 } as const;
 
 export function App() {

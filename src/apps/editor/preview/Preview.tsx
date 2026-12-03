@@ -1,7 +1,7 @@
 // 9:16 preview stage: the playing video, framing, filter, transitions and a canvas with the texts.
 import { useEffect, useRef } from 'preact/hooks';
 import { project, timeline, change } from '../../../project/store';
-import { clipAt, clipLength, OUTPUT } from '../../../project/types';
+import { clipAt, clipLength, OUTPUT, isFit } from '../../../project/types';
 import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
 import { bitmap, objectUrl } from '../../../engine/library';
@@ -52,7 +52,7 @@ export function Preview() {
       if (m) {
         const r = sourceRect(m.width, m.height, frameAt(at.clip, at.local / Math.max(0.001, clipLength(at.clip))));
         const filter = cssFilter(at.clip.filter, at.clip.filterAmount, tr.blurPx * k, at.clip.adjust);
-        if (at.clip.effect === 'blur-bg') {
+        if (isFit(at.clip)) {
           // whole picture in front, a blurred enlarged copy behind (same shrink-and-enlarge trick as the export)
           const box = containRect(m.width, m.height, W, H);
           Object.assign(v.style, { visibility: 'visible', width: `${box.w}px`, height: `${box.h}px`, transform: `translate(${box.x}px, ${box.y}px)`, filter });
@@ -176,9 +176,9 @@ export function Preview() {
   const empty = project.value.clips.length === 0;
   return (
     <section class="preview">
-      <div class="stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+      <div class="stage" ref={stage} style={OUTPUT.width > OUTPUT.height ? { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}`, width: "100%", height: "auto" } : { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
         <div class="stage-zoom">
-          <canvas ref={bg} class="stage-bg" width={54} height={96} hidden />
+          <canvas ref={bg} class="stage-bg" width={Math.round(OUTPUT.width / 20)} height={Math.round(OUTPUT.height / 20)} hidden />
           <video ref={a} playsInline muted={false} />
           <video ref={b} playsInline muted={false} />
         </div>

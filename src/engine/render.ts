@@ -4,7 +4,7 @@ import {
   Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink,
   QUALITY_HIGH, QUALITY_VERY_HIGH, type StreamTargetChunk, type VideoSample,
 } from 'mediabunny';
-import { OUTPUT, clipLength, layout, sourceAt, type Overlay, type Project } from '../project/types';
+import { OUTPUT, isFit, setOutputFormat, clipLength, layout, sourceAt, type Overlay, type Project } from '../project/types';
 import { openInput } from './input';
 import { getFile } from './library';
 import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt } from './look';
@@ -147,6 +147,8 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
   if (!p.clips.length || duration <= 0) throw new Error('אין קליפים לייצוא');
   const { signal, onProgress } = opts;
   FPS = opts.fps ?? OUTPUT.fps;
+  setOutputFormat(p.format);
+  blurCanvas = null; // its size follows the format
   const quality = opts.best ? QUALITY_VERY_HIGH : QUALITY_HIGH;
 
   await prepareAac();
@@ -209,11 +211,11 @@ export async function renderProject(p: Project, opts: RenderOptions): Promise<Fi
               g.scale(zoom, zoom);
               g.translate(-OUTPUT.width / 2, -OUTPUT.height / 2);
             }
-            if (c.effect === 'blur-bg') {
+            if (isFit(c)) {
               // blurred copy behind (shrink then enlarge = blur on every browser), whole picture in front
-              const tiny = blurCanvas ??= new OffscreenCanvas(54, 96);
+              const tiny = blurCanvas ??= new OffscreenCanvas(Math.round(OUTPUT.width / 20), Math.round(OUTPUT.height / 20));
               const tg = tiny.getContext('2d')!;
-              sample.draw(tg, r.sx, r.sy, r.sw, r.sh, 0, 0, 54, 96);
+              sample.draw(tg, r.sx, r.sy, r.sw, r.sh, 0, 0, tiny.width, tiny.height);
               g.filter = cssFilter(c.filter, c.filterAmount, 0, c.adjust);
               g.imageSmoothingQuality = 'high';
               g.drawImage(tiny, 0, 0, OUTPUT.width, OUTPUT.height);

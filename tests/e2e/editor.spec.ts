@@ -19,11 +19,20 @@ async function fresh(page: Page) {
   await page.reload();
 }
 
+/** The format sheet opens after the first import: keep 9:16 and approve. */
+async function approveFormat(page: Page) {
+  const sheet = page.getByRole('dialog', { name: 'פורמט הסרטון' });
+  await expect(sheet).toBeVisible({ timeout: 10_000 });
+  await sheet.getByRole('button', { name: 'אישור' }).click();
+  await expect(sheet).toHaveCount(0);
+}
+
 async function addClip(page: Page, button: string) {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: button }).first().click();
   await (await chooser).setFiles([CLIP, CLIP]);
   await expect(page.locator('.clip')).toHaveCount(2, { timeout: 30_000 });
+  await approveFormat(page);
 }
 
 test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ page }) => {
@@ -31,7 +40,7 @@ test('empty editor: Hebrew RTL, add button, tools, fits the phone', async ({ pag
   await fresh(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'הוספת קליפים' })).toBeVisible();
-  await expect(page.locator('.toolbar .tool')).toHaveCount(12);
+  await expect(page.locator('.toolbar .tool')).toHaveCount(13);
   await expect(page.locator('.export-btn')).toBeDisabled();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -426,6 +435,7 @@ test('silences and beats: remove quiet parts, cut clips to the music beat, adjus
   await page.getByRole('button', { name: 'הוספת קליפים' }).click();
   await (await chooser).setFiles(`${FIX}/gaps.mp4`);
   await expect(page.locator('.clip')).toHaveCount(1, { timeout: 30_000 });
+  await approveFormat(page);
   await expect(page.locator('.clip-wave canvas')).toHaveCount(1, { timeout: 20_000 });
   await page.locator('.tool', { hasText: 'הסר שתיקות' }).click();
   await expect(page.locator('.toast')).toContainText('הוסרו', { timeout: 20_000 });
@@ -567,7 +577,8 @@ test('trim by dragging edges (the rest follows), cut out a middle part, delete t
   await expect(page.locator('.tool', { hasText: 'פיצול' })).toBeVisible();
   await expect(page.locator('.cut')).toHaveCount(0);
 
-  // drag the end edge left: the clip gets shorter and the next clip moves with it
+  // drag the end edge left: the clip gets shorter and the next clip moves with it (scroll to the edge first)
+  await seek(3.5);
   const w0 = (await box(0)).width, gap0 = (await box(1)).x - (await box(0)).x;
   const h = (await page.locator('.h-out').boundingBox())!;
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
@@ -597,5 +608,47 @@ test('trim by dragging edges (the rest follows), cut out a middle part, delete t
   await expect(page.locator('.cut.has')).toHaveCount(1);
   await page.locator('.toggle', { hasText: 'מחק את המעבר הזה' }).click();
   await expect(page.locator('.cut.has')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('format: asked after import, shows what gets cut, 16:9 export, full picture option', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'הוספת קליפים' }).click();
+  await (await chooser).setFiles([CLIP, CLIP]); // filmed landscape (1920x1080)
+  const sheet = page.getByRole('dialog', { name: 'פורמט הסרטון' });
+  await expect(sheet).toBeVisible({ timeout: 30_000 });
+  // 9:16: both clips would be cut, and the sheet says how much
+  await expect(sheet.locator('.fit-list > li')).toHaveCount(2);
+  await expect(sheet.locator('.lost').first()).toContainText('68%');
+  await expect(sheet.locator('.crop-src img').first()).toBeVisible({ timeout: 15_000 });
+  // whole picture for all: nothing is cut
+  await sheet.getByRole('button', { name: 'לכולם: תמונה מלאה' }).click();
+  await expect(sheet.locator('.fit-frame')).toHaveCount(2);
+  // 16:9: the clips already have this shape
+  await sheet.locator('.chip', { hasText: '16:9' }).click();
+  await expect(sheet.locator('.note')).toContainText('שום דבר לא נחתך');
+  await sheet.getByRole('button', { name: 'אישור' }).click();
+  const st = (await page.locator('.stage').boundingBox())!;
+  expect(st.width / st.height).toBeCloseTo(16 / 9, 1);
+  // a new clip in the same shape does not ask again
+  const more = page.waitForEvent('filechooser');
+  await page.locator('.tool', { hasText: 'קליפים' }).click();
+  await (await more).setFiles(CLIP);
+  await expect(page.locator('.clip')).toHaveCount(3, { timeout: 30_000 });
+  await expect(sheet).toHaveCount(0);
+  // the export has the chosen shape
+  await page.locator('.export-btn').click();
+  await expect(page.locator('.export .sheet-body')).toContainText('1920x1080');
+  await page.getByRole('button', { name: 'התחל ייצוא' }).click();
+  await expect(page.locator('.export .sheet-body')).toContainText('מוכן', { timeout: 120_000 });
+  const meta = await page.locator('.export-preview').evaluate(async (v: HTMLVideoElement) => {
+    if (v.readyState < 1) await new Promise((r) => (v.onloadedmetadata = r));
+    return { w: v.videoWidth, h: v.videoHeight };
+  });
+  expect(meta).toEqual({ w: 1920, h: 1080 });
   expect(errors).toEqual([]);
 });

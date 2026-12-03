@@ -1,7 +1,26 @@
 // The edit plan: the single source of truth. Manual edits, AI and chat all change this JSON.
 // Times are in seconds. Source files are never modified.
 
-export const OUTPUT = { width: 1080, height: 1920, fps: 30 } as const;
+/** Shape of the finished video. One per project. */
+export type Format = '9:16' | '4:5' | '1:1' | '16:9';
+export const FORMATS: { id: Format; label: string; width: number; height: number }[] = [
+  { id: '9:16', label: '9:16 TikTok', width: 1080, height: 1920 },
+  { id: '4:5', label: '4:5 אינסטגרם', width: 1080, height: 1350 },
+  { id: '1:1', label: '1:1 ריבוע', width: 1080, height: 1080 },
+  { id: '16:9', label: '16:9 לרוחב', width: 1920, height: 1080 },
+];
+
+/** Output size of the open project. Follows Project.format (the store keeps it in step). */
+export const OUTPUT: { width: number; height: number; fps: number } = { width: 1080, height: 1920, fps: 30 };
+export function setOutputFormat(f: Format | undefined) {
+  const s = FORMATS.find((x) => x.id === f) ?? FORMATS[0];
+  OUTPUT.width = s.width;
+  OUTPUT.height = s.height;
+}
+/** True when a picture of this size already has the project's shape (nothing would be cut). */
+export const matchesOutput = (w: number, h: number) => w > 0 && h > 0 && Math.abs(w / h - OUTPUT.width / OUTPUT.height) < 0.02;
+/** Whole picture with a blurred background, instead of filling the frame and cutting the edges. */
+export const isFit = (c: { fit?: 'fill' | 'fit'; effect?: string }) => c.fit === 'fit' || c.effect === 'blur-bg';
 
 export interface MediaRef {
   id: string;
@@ -48,6 +67,8 @@ export interface Clip {
   /** Speed curve on top of `speed` (fast-slow-fast etc.). */
   ramp?: RampId;
   effect?: EffectId;
+  /** fill: cover the frame (edges may be cut). fit: the whole picture over a blurred copy. */
+  fit?: 'fill' | 'fit';
   /** Colour adjust, each -1..1 (0 = unchanged). */
   adjust?: Adjust;
   /** Mirror the picture left-right. */
@@ -121,6 +142,8 @@ export interface Project {
   audio: AudioItem[];
   /** Picture-in-picture layers on top of the main video. */
   overlays?: Overlay[];
+  /** Shape of the finished video. Missing = 9:16. */
+  format?: Format;
   updatedAt: number;
 }
 

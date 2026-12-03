@@ -1,10 +1,10 @@
 // Editing actions used by the toolbar. Each one is a single undoable change.
 import { project, change } from '../../project/store';
-import { clipAt, clipLength, uid, type Clip, type TextItem } from '../../project/types';
-import { importAudio, importImage, importVideo, waveform, WAVE_STEP } from '../../engine/library';
+import { clipAt, clipLength, matchesOutput, uid, type Clip, type TextItem } from '../../project/types';
+import { importAudio, importImage, importVideo, waveform, WAVE_STEP, type StoreResult } from '../../engine/library';
 import { FONTS } from '../../engine/look';
 import { player, time } from './preview/player';
-import { busy, say, select, selection } from './state';
+import { busy, say, select, selection, panel, fitQueue } from './state';
 
 function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   return new Promise((resolve) => {
@@ -17,45 +17,59 @@ function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   });
 }
 
+let warnedAt = 0;
 function markStored(id: string) {
-  return (ok: boolean) => {
-    if (ok) change((p) => { if (p.media[id]) p.media[id].stored = true; });
-    else say('לא היה מקום לשמור עותק של קובץ. אחרי סגירת האפליקציה תצטרך לבחור אותו שוב.', 5000);
+  return (r: StoreResult) => {
+    if (r === 'ok') { change((p) => { if (p.media[id]) p.media[id].stored = true; }); return; }
+    if (Date.now() - warnedAt < 10_000) return; // one notice per import, not one per clip
+    warnedAt = Date.now();
+    say(r === 'full'
+      ? 'אין מספיק מקום פנוי בטלפון לשמור עותק של הקליפ. אפשר להמשיך לערוך, אבל אחרי סגירת האפליקציה תצטרך לבחור אותו שוב. אפשר לפנות מקום בתפריט ← אחסון.'
+      : 'לא הצלחתי לשמור עותק של הקליפ בתוך האפליקציה (זה לא קשור למקום). אפשר להמשיך לערוך, אבל אחרי סגירת האפליקציה תצטרך לבחור אותו שוב.', 7000);
   };
 }
 
 export async function addClips(given?: File[]) {
   const files = given ?? (await pickFiles('video/*,.mp4,.mov', true));
   if (!files.length) return;
-  // warn before running out of space (each clip is copied into app storage)
-  try {
-    const e = await navigator.storage.estimate();
-    const need = files.reduce((n, f) => n + f.size, 0);
-    if (e.quota && e.quota - (e.usage ?? 0) < need * 1.1) {
-      say('אין מספיק מקום לשמור עותק של כל הקליפים. אפשר לערוך, אבל אחרי סגירה תצטרך לבחור אותם שוב. נקה מקום בתפריט ← אחסון.', 7000);
-    }
-  } catch { /* unknown */ }
+  // No space check up front: Safari reports a small guessed quota, which gave a false "no space"
+  // warning. A real shortage is reported when a copy actually fails (markStored).
+  void navigator.storage.persist?.().catch(() => false); // ask the browser not to clear the copies
+  const firstTime = !project.value.format;
+  const added: string[] = [];
   let done = 0;
   for (const f of files) {
     busy.value = `מייבא ${done + 1} מתוך ${files.length}…`;
     const id = uid();
     try {
       const m = await importVideo(f, id, markStored(id));
-      const landscape = m.width > m.height;
+      const clipId = uid();
       change((p) => {
         p.media[id] = m;
         p.clips.push({
-          id: uid(), mediaId: id, in: 0, out: m.duration, speed: 1, volume: 1, muted: false,
+          id: clipId, mediaId: id, in: 0, out: m.duration, speed: 1, volume: 1, muted: false,
           frame: { x: 0.5, y: 0.5, zoom: 1 }, filter: 'none', filterAmount: 1, transition: 'none',
         });
       });
-      if (landscape && done === 0) say('הקליפ צולם לרוחב. אפשר לבחור איזה חלק ממנו יופיע דרך "מסגור".', 4000);
+      added.push(clipId);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e), 5000);
     }
     done++;
   }
   busy.value = null;
+  // Ask about the shape: always on the first import (to pick the video format), later only
+  // when a new clip was filmed in another shape than the video.
+  const odd = added.some((cid) => {
+    const c = project.value.clips.find((x) => x.id === cid);
+    const m = c && project.value.media[c.mediaId];
+    return m && !matchesOutput(m.width, m.height);
+  });
+  if (added.length && (firstTime || odd)) {
+    select(null);
+    fitQueue.value = added;
+    panel.value = 'format';
+  }
 }
 
 const selectedClip = (): Clip | undefined =>

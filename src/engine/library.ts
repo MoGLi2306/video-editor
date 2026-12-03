@@ -28,23 +28,53 @@ async function mediaDir(): Promise<FileSystemDirectoryHandle> {
   return root.getDirectoryHandle('media', { create: true });
 }
 
-/** Copies a file into app storage in the background. Resolves true when stored. */
-async function store(id: string, file: Blob): Promise<boolean> {
-  try {
-    const dir = await mediaDir();
-    const fh = await dir.getFileHandle(id, { create: true });
-    if (typeof (fh as { createWritable?: unknown }).createWritable !== 'function') return false;
-    const w = await fh.createWritable();
-    await file.stream().pipeTo(w);
-    files.set(id, await fh.getFile());
-    return true;
-  } catch (e) {
-    console.warn('store failed', e);
-    return false;
-  }
+/** Why a copy could not be kept: really out of space, or the browser refused for another reason. */
+export type StoreResult = 'ok' | 'full' | 'failed';
+
+const isFull = (e: unknown) => {
+  const n = (e as { name?: string })?.name ?? '';
+  return n === 'QuotaExceededError' || /quota|space/i.test(String((e as Error)?.message ?? ''));
+};
+
+/** The worker path: works where createWritable() is missing on the main thread. */
+function storeInWorker(id: string, file: Blob): Promise<StoreResult> {
+  return new Promise((resolve) => {
+    let w: Worker;
+    try { w = new Worker(new URL('./opfs-writer.worker.ts', import.meta.url), { type: 'module' }); } catch { resolve('failed'); return; }
+    w.onmessage = (e: MessageEvent<{ ok: boolean; error?: string; message?: string }>) => {
+      w.terminate();
+      if (e.data.ok) resolve('ok');
+      else { console.warn('store (worker) failed', e.data); resolve(isFull({ name: e.data.error, message: e.data.message }) ? 'full' : 'failed'); }
+    };
+    w.onerror = (e) => { console.warn('store worker error', e.message); w.terminate(); resolve('failed'); };
+    w.postMessage({ name: id, file });
+  });
 }
 
-export async function importVideo(file: File, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+/** Copies a file into app storage in the background. */
+async function store(id: string, file: Blob): Promise<StoreResult> {
+  let dir: FileSystemDirectoryHandle;
+  try { dir = await mediaDir(); } catch (e) { console.warn('no app storage', e); return 'failed'; }
+  let result: StoreResult = 'failed';
+  try {
+    const fh = await dir.getFileHandle(id, { create: true });
+    if (typeof (fh as { createWritable?: unknown }).createWritable === 'function') {
+      const w = await fh.createWritable();
+      await file.stream().pipeTo(w);
+      result = 'ok';
+    } else {
+      result = await storeInWorker(id, file);
+    }
+  } catch (e) {
+    console.warn('store failed', e);
+    result = isFull(e) ? 'full' : await storeInWorker(id, file);
+  }
+  if (result !== 'ok') { try { await dir.removeEntry(id); } catch { /* nothing half-written */ } return result; }
+  try { files.set(id, await (await dir.getFileHandle(id)).getFile()); } catch { return 'failed'; }
+  return 'ok';
+}
+
+export async function importVideo(file: File, id: string, onStored: (r: StoreResult) => void): Promise<MediaRef> {
   const info = await probe(file);
   if (!info.canDecode) throw new Error(`הטלפון לא יודע לקרוא את הקובץ ${file.name} (${info.codecString ?? info.videoCodec})`);
   files.set(id, file);
@@ -56,7 +86,7 @@ export async function importVideo(file: File, id: string, onStored: (ok: boolean
   };
 }
 
-export async function importAudio(file: Blob, name: string, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+export async function importAudio(file: Blob, name: string, id: string, onStored: (r: StoreResult) => void): Promise<MediaRef> {
   const input = openInput(file);
   try {
     const a = await input.getPrimaryAudioTrack();
@@ -73,7 +103,7 @@ export async function importAudio(file: Blob, name: string, id: string, onStored
 const bitmaps = new Map<string, Promise<ImageBitmap>>();
 
 /** A photo for a picture-in-picture layer. */
-export async function importImage(file: File, id: string, onStored: (ok: boolean) => void): Promise<MediaRef> {
+export async function importImage(file: File, id: string, onStored: (r: StoreResult) => void): Promise<MediaRef> {
   const bmp = await createImageBitmap(file);
   files.set(id, file);
   bitmaps.set(id, Promise.resolve(bmp));
@@ -130,6 +160,37 @@ export function thumbnails(m: MediaRef): Promise<string[]> {
     if (!files.has(m.id)) return Promise.resolve([]); // not restored yet: don't cache the empty result
     p = oneAtATime(() => makeThumbs(m));
     thumbs.set(m.id, p);
+  }
+  return p;
+}
+
+const posters = new Map<string, Promise<string | null>>();
+/** A sharper still from about a third into the clip (for the "what gets cut" preview). */
+export function poster(m: MediaRef): Promise<string | null> {
+  let p = posters.get(m.id);
+  if (!p) {
+    if (!files.has(m.id)) return Promise.resolve(null);
+    p = (async () => { // not queued behind the thumbnails: the format sheet is waiting for it
+      const input = openInput(files.get(m.id)!);
+      try {
+        const v = await input.getPrimaryVideoTrack();
+        if (!v) return null;
+        const H = 360, W = Math.round((H * m.width) / Math.max(1, m.height));
+        const sink = new CanvasSink(v, { width: Math.max(16, W), height: H, fit: 'cover' });
+        const wc = await sink.getCanvas((await v.getFirstTimestamp()) + m.duration * 0.3);
+        if (!wc) return null;
+        const c = wc.canvas;
+        const blob = c instanceof OffscreenCanvas ? await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
+          : await new Promise<Blob | null>((r) => (c as HTMLCanvasElement).toBlob(r, 'image/jpeg', 0.8));
+        return blob ? URL.createObjectURL(blob) : null;
+      } catch (e) {
+        console.warn('poster failed', e);
+        return null;
+      } finally {
+        input.dispose?.();
+      }
+    })();
+    posters.set(m.id, p);
   }
   return p;
 }
