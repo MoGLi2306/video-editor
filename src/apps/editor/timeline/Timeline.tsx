@@ -11,6 +11,7 @@ import type { MediaRef } from '../../../project/types';
 import { dragEdge, trimming } from './drag';
 import { reorder, startReorder, ReorderStrip } from './Reorder';
 import { clipKeyLocal } from '../../../project/keys';
+import { addMusic, addText } from '../actions';
 
 const fmtLen = (s: number) => (s < 10 ? s.toFixed(1) : String(Math.round(s))) + 's';
 
@@ -86,6 +87,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
             <button class="add-clip" style={{ left: `${duration * pps + 12}px` }} onClick={onAdd} aria-label="הוסף קליפ">+</button>
           </div>
           <div class="track track-text">
+            {p.texts.length === 0 && <button class="track-hint" onClick={(e) => { e.stopPropagation(); addText(); panel.value = 'text-edit'; }}><b>+</b> הוסף טקסט</button>}
             {p.texts.map((t) => (
               <Pill key={t.id} kind="text" caption={t.caption} id={t.id} start={t.start} len={t.duration} pps={pps} keys={t.keys?.map((k) => k.t)} label={t.text.split('\n')[0] || 'טקסט'} />
             ))}
@@ -96,6 +98,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
             ))}
           </div>}
           <div class="track track-audio">
+            {p.audio.length === 0 && <button class="track-hint" onClick={(e) => { e.stopPropagation(); void addMusic(); }}><b>+</b> הוסף מוזיקה</button>}
             {p.audio.map((a) => (
               <Pill key={a.id} kind="audio" id={a.id} start={a.start} len={a.out - a.in} pps={pps} wave={{ media: p.media[a.mediaId], from: a.in }}
                 label={a.kind === 'voiceover' ? 'קריינות' : p.media[a.mediaId]?.name ?? 'מוזיקה'} />
@@ -113,7 +116,8 @@ function Ruler({ duration, pps }: { duration: number; pps: number }) {
   for (let t = 0; t <= duration + 0.001; t += step) marks.push(t);
   return (
     <div class="ruler" aria-hidden="true">
-      {marks.map((t) => <span key={t} style={{ left: `${t * pps}px` }}>{Math.floor(t / 60)}:{String(Math.round(t % 60)).padStart(2, '0')}</span>)}
+      {marks.map((t) => <span key={t} style={{ left: `${t * pps}px` }}>{String(Math.floor(t / 60)).padStart(2, '0')}:{String(Math.round(t % 60)).padStart(2, '0')}</span>)}
+      {marks.map((t) => t + step / 2 <= duration && <i key={`d${t}`} style={{ left: `${(t + step / 2) * pps}px` }} />)}
     </div>
   );
 }

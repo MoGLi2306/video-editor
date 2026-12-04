@@ -1,5 +1,5 @@
 // Editor screen: top bar, preview, timeline, toolbar and the open tool panel.
-import { project, canUndo, canRedo, undo, redo } from '../../project/store';
+import { project } from '../../project/store';
 import { panel, toast, busy } from './state';
 import { Preview } from './preview/Preview';
 import { Timeline } from './timeline/Timeline';
@@ -41,12 +41,12 @@ export function App() {
       <header class="topbar">
         <button class="icon-btn" aria-label="תפריט" onClick={() => (panel.value = 'menu')}><Icon name="menu" /></button>
         <button class="proj-name" onClick={() => (panel.value = 'projects')} aria-label="הפרויקטים שלי">{project.value.name}</button>
-        <div class="history">
-          <button class="icon-btn" aria-label="בטל" disabled={!canUndo.value} onClick={undo}><Icon name="undo" /></button>
-          <button class="icon-btn" aria-label="בצע שוב" disabled={!canRedo.value} onClick={redo}><Icon name="redo" /></button>
-        </div>
+        <span class="grow" />
+        <button class="res-chip" disabled={empty} aria-label="איכות הייצוא" onClick={() => (panel.value = 'export')}>
+          {project.value.format ?? '9:16'} · 1080p<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
         <button class="export-btn" disabled={empty} onClick={() => (panel.value = 'export')}>
-          <Icon name="export" size={20} /> ייצוא
+          <Icon name="export" size={16} /> ייצוא
         </button>
       </header>
       <Preview />

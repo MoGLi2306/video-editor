@@ -1,6 +1,7 @@
 // 9:16 preview stage: the playing video, framing, filter, transitions and a canvas with the texts.
 import { useEffect, useRef } from 'preact/hooks';
-import { project, timeline, change } from '../../../project/store';
+import { project, timeline, change, canUndo, canRedo, undo, redo } from '../../../project/store';
+import { Icon } from '../ui/icons';
 import { clipAt, clipLength, OUTPUT, isFit } from '../../../project/types';
 import { containRect, cssFilter, cutsOf, drawEffectOverlay, drawOverlay, drawTexts, effectMotion, frameAt, overlayRect, sourceRect, transitionAt, SAFE } from '../../../engine/look';
 import { player, time, playing } from './player';
@@ -196,7 +197,7 @@ export function Preview() {
   const empty = project.value.clips.length === 0;
   return (
     <section class="preview">
-      <div class="stage" ref={stage} style={OUTPUT.width > OUTPUT.height ? { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}`, width: "100%", height: "auto" } : { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+      <div class="stage" ref={stage} style={OUTPUT.width > OUTPUT.height ? { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}`, width: "100%", height: "auto", flex: "none", margin: "auto 0" } : { aspectRatio: `${OUTPUT.width} / ${OUTPUT.height}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
         <div class="stage-zoom">
           <canvas ref={bg} class="stage-bg" width={Math.round(OUTPUT.width / 20)} height={Math.round(OUTPUT.height / 20)} hidden />
           <video ref={a} playsInline muted={false} />
@@ -208,13 +209,16 @@ export function Preview() {
         {empty && <p class="stage-empty">הוסף קליפים כדי להתחיל</p>}
       </div>
       <div class="transport">
-        <span class="tc" dir="ltr">{fmtTime(time.value)} / {fmtTime(timeline.value.duration)}</span>
+        <span class="tc" dir="ltr">{fmtTime(time.value)} <span class="tc-total">/ {fmtTime(timeline.value.duration)}</span></span>
         <button class="play" aria-label={playing.value ? 'השהה' : 'נגן'} onClick={() => player.toggle()} disabled={empty}>
           <svg viewBox="0 0 24 24" aria-hidden="true">{playing.value
             ? <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
             : <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />}</svg>
         </button>
-        <span class="tc-spacer" />
+        <span class="transport-end">
+          <button class="icon-btn" aria-label="בטל" disabled={!canUndo.value} onClick={undo}><Icon name="undo" size={21} /></button>
+          <button class="icon-btn" aria-label="בצע שוב" disabled={!canRedo.value} onClick={redo}><Icon name="redo" size={21} /></button>
+        </span>
       </div>
     </section>
   );

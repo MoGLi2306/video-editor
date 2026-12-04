@@ -1,21 +1,25 @@
-/* Shared design tokens and base styles for every screen of the app. */
+/* Shared design tokens and base styles for every screen of the app.
+   Look: a pro editing suite. Black canvas so the video is the brightest thing on screen,
+   neutral greys for panels, white for selection, one blue accent for the main action. */
 @import "@fontsource-variable/rubik/wght.css";
 
 :root {
-  --bg: #10182a;        /* night over the lagoon */
-  --surface: #1a2440;
-  --surface-2: #222e50;
-  --line: #2c3a62;
-  --text: #f3efe6;      /* warm paper */
-  --muted: #9ba4bf;
-  --sun: #ffc861;       /* sunrise gold: the one action colour */
-  --sun-ink: #2a1d00;
-  --ok: #6fdaa3;
-  --bad: #ff8b78;
-  --warn: #ffc861;
-  --radius-lg: 22px;
-  --radius-sm: 12px;
-  --bar-h: 92px;
+  --bg: #000;            /* app canvas */
+  --surface: #141414;    /* sheets, panels */
+  --surface-2: #232323;  /* controls on a panel */
+  --surface-3: #2e2e2e;  /* pressed / raised */
+  --line: #2a2a2a;
+  --text: #fff;
+  --muted: #8d8d93;
+  --sel: #fff;           /* selection outline and trim handles */
+  --sun: #2f7bff;        /* the one action colour (export, primary buttons, progress) */
+  --sun-ink: #fff;
+  --ok: #4fd18b;
+  --bad: #ff5a4e;
+  --warn: #ffb340;
+  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --bar-h: 84px;
   color-scheme: dark;
 }
 
@@ -26,9 +30,11 @@ html, body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Rubik Variable', -apple-system, system-ui, sans-serif;
-  font-size: 17px;
-  line-height: 1.55;
+  /* the phone's own UI font (SF, with Hebrew) first, Rubik where it is missing */
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Rubik Variable', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
 }

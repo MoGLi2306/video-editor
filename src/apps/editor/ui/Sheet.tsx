@@ -16,7 +16,7 @@ export function Sheet({ title, help, children, onDone }: { title: string; help: 
           <Icon name="help" size={20} />
         </button>
         <span class="grow" />
-        <button class="done" onClick={close}><Icon name="check" size={20} /> סיום</button>
+        <button class="done" aria-label="סיום" onClick={close}><Icon name="check" size={24} /></button>
       </header>
       {showHelp && <p class="sheet-help">{help}</p>}
       <div class="sheet-body">{children}</div>

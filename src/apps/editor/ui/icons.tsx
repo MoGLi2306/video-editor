@@ -44,7 +44,7 @@ const P: Record<string, string> = {
 
 export function Icon({ name, size = 24 }: { name: keyof typeof P | string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d={P[name] ?? ''} />
     </svg>

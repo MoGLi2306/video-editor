@@ -108,7 +108,7 @@ src/
   lib/jobs.ts                  סימון עבודה ארוכה שרצה, כדי לדעת אם נקטעה
   sw-template.js               service worker לעבודה בלי אינטרנט (vite.config.ts ממלא אותו בזמן build)
   apps/feasibility/            דף האבחון (שלב 0)
-  styles/tokens.css            צבעים, פונט ובסיס משותפים
+  styles/tokens.css            צבעים, פונט ובסיס משותפים. מראה מקצועי כהה (12/2026): רקע שחור, בחירה ונקודות אחיזה בלבן (--sel), כפתור פעולה כחול (--sun), אייקונים דקים (1.6), בלי מיתוג של אפליקציה אחרת
 tests/e2e/                     Playwright: editor.spec.ts, feasibility.spec.ts, global-setup.ts (יוצר קליפים לבדיקה ב-ffmpeg)
 docs/FEATURES.md               היקף הפיצ'רים
 ```
