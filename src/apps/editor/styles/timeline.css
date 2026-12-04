@@ -1,0 +1,94 @@
+/* Timeline: ruler, clips, trim handles, text / music / layer bars, moving clips. */
+/* ---------- timeline ---------- */
+.timeline { position: relative; flex: 0 0 auto; height: 176px; background: var(--bg); }
+.playhead {
+  position: absolute; top: 0; bottom: 6px; left: 50%; width: 2px; margin-left: -1px;
+  background: #fff; border-radius: 1px; z-index: 5; pointer-events: none;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.6), 0 0 8px rgba(0,0,0,.5);
+}
+.tl-scroll { height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tl-scroll::-webkit-scrollbar { display: none; }
+.tl-content { position: relative; height: 100%; padding: 0 50%; box-sizing: content-box; }
+.tl-content > * { position: relative; }
+.ruler { height: 24px; color: var(--muted); font-size: 0.62rem; }
+.ruler span { position: absolute; top: 6px; transform: translateX(-50%); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+.ruler i { position: absolute; top: 11px; width: 2px; height: 2px; margin-left: -1px; border-radius: 1px; background: #4a4a4f; }
+
+.track { height: 28px; margin-top: 6px; }
+.track-main { height: 56px; margin-top: 2px; }
+.clip {
+  position: absolute; top: 0; height: 56px; border-radius: 6px; overflow: hidden;
+  background: var(--surface-2); cursor: pointer; touch-action: pan-x;
+}
+.clip + .clip { margin-left: 2px; }
+.clip.selected { z-index: 2; overflow: visible; box-shadow: 0 0 0 2px var(--sel); }
+.clip.moving { opacity: 0.85; z-index: 4; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.thumbs { display: flex; height: 100%; pointer-events: none; }
+.thumbs img { height: 100%; object-fit: cover; flex: none; }
+.badge {
+  position: absolute; bottom: 3px; left: 4px; font-size: 0.62rem; font-weight: 600; padding: 0 5px; border-radius: 4px;
+  background: rgba(0,0,0,.6); color: #fff; line-height: 16px; letter-spacing: .02em;
+}
+.badge.mute { left: auto; right: 4px; }
+.handle {
+  position: absolute; top: -2px; bottom: -2px; width: 18px; background: var(--sel);
+  touch-action: none; cursor: ew-resize;
+}
+.handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; border-radius: 1px; background: #111; }
+.h-in { left: -18px; border-radius: 6px 0 0 6px; }
+.h-out { right: -18px; border-radius: 0 6px 6px 0; }
+
+.cut {
+  position: absolute; top: 18px; width: 20px; height: 20px; margin-left: -10px; border-radius: 4px;
+  border: 0; background: #fff; color: #111; display: grid; place-items: center; z-index: 3; cursor: pointer; padding: 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,.6);
+}
+.cut svg { width: 11px; height: 11px; }
+.cut.has { background: var(--sun); color: #fff; }
+.add-clip {
+  position: absolute; top: 10px; width: 36px; height: 36px; border-radius: 8px; border: 0;
+  background: #fff; color: #000; font-size: 1.5rem; font-weight: 300; line-height: 1; cursor: pointer;
+}
+.track-hint {
+  position: absolute; left: 0; top: 0; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
+  border-radius: 6px; border: 0; background: #161616; color: var(--muted); font: inherit; font-size: 0.72rem; cursor: pointer; white-space: nowrap; direction: rtl;
+}
+.track-hint b { color: var(--text); font-weight: 500; font-size: 0.95rem; }
+
+.pill {
+  position: absolute; top: 0; height: 28px; border-radius: 6px; padding: 0 8px; display: flex; align-items: center;
+  font-size: 0.72rem; font-weight: 500; color: #fff; overflow: hidden; white-space: nowrap; cursor: pointer; direction: rtl;
+}
+.pill span { overflow: hidden; text-overflow: ellipsis; }
+.pill-text { background: #6a4fd1; }
+.pill-audio { background: #1b5e4a; }
+.pill.selected { box-shadow: 0 0 0 2px var(--sel); touch-action: none; }
+
+.pill-caption { background: #9a6a14; }
+.pill-overlay { background: #a8462a; }
+.timeline:has(.track-pip) { height: 210px; }
+/* waveform strips */
+.clip-wave { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(to top, rgba(0,0,0,.55), transparent); pointer-events: none; overflow: hidden; }
+.pill-wave { position: absolute; inset: 4px 0 4px 0; pointer-events: none; overflow: hidden; }
+.pill { position: absolute; }
+.wave { display: block; }
+.beat-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255,255,255,.7); border-radius: 1px; }
+/* clip contents are cut at the clip's edges; the trim handles sit outside it */
+.clip { overflow: visible; }
+.clip-body { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; pointer-events: none; }
+.badge.dur { top: 3px; bottom: auto; left: 4px; background: rgba(0,0,0,.72); }
+.thumbs.freeze img { width: 100%; }
+/* trim handles inside text / music / layer bars */
+.pill .handle { top: 0; bottom: 0; width: 16px; border-radius: 0; }
+.pill .handle::after { height: 12px; margin-top: -6px; }
+.p-in { left: 0; border-radius: 6px 0 0 6px; }
+.p-out { right: 0; border-radius: 0 6px 6px 0; }
+.pill.selected { padding: 0 20px; }
+
+/* moving a clip: every clip as a square in one row */
+.reorder { position: absolute; inset: 0; z-index: 12; background: rgba(0, 0, 0, 0.94); touch-action: none; }
+.reorder-hint { position: absolute; top: 14px; left: 0; right: 0; margin: 0; text-align: center; font-size: 0.85rem; color: var(--muted, #aab); direction: rtl; }
+.rsq { position: absolute; top: 56px; border-radius: 8px; overflow: hidden; background: var(--surface-2); transition: left 0.15s ease; }
+.rsq img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.rsq.lifted { transition: none; top: 50px; outline: 2px solid var(--sel); box-shadow: 0 10px 24px rgba(0,0,0,.6); z-index: 2; transform: scale(1.1); }
+.kf { position: absolute; bottom: 3px; width: 9px; height: 9px; margin-left: -4.5px; background: #ffd400; border: 1px solid #000; transform: rotate(45deg); pointer-events: none; z-index: 2; }

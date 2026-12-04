@@ -1,0 +1,86 @@
+/* Editor screen: base, top bar, preview, empty state. Tokens (colours, font) come from src/styles/tokens.css.
+   The other parts: timeline.css, sheets.css, panels.css (imported in this order by main.tsx). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+#app { height: 100%; }
+
+.editor {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px calc(env(safe-area-inset-right) + 10px) 4px calc(env(safe-area-inset-left) + 10px);
+  min-height: 48px;
+}
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 10px; border: 0; display: grid; place-items: center;
+  background: transparent; color: var(--text); cursor: pointer;
+}
+.icon-btn:active { background: var(--surface-2); }
+.icon-btn:disabled { color: #4a4a4a; }
+.icon-btn.on { background: var(--surface-2); color: var(--text); }
+.res-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 0; background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600;
+  letter-spacing: .02em; cursor: pointer; direction: ltr;
+}
+.res-chip:disabled { color: var(--muted); }
+.res-chip svg { width: 12px; height: 12px; }
+.export-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 14px;
+  border-radius: 8px; border: 0; background: var(--sun); color: var(--sun-ink);
+  font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+}
+.export-btn:active { filter: brightness(.9); }
+.export-btn:disabled { background: var(--surface-2); color: var(--muted); }
+
+/* ---------- preview ---------- */
+.preview { display: flex; flex-direction: column; align-items: center; flex: 1 1 auto; min-height: 0; padding: 0; background: #0a0a0a; }
+.stage {
+  position: relative; height: 100%; max-height: 46dvh; aspect-ratio: 9 / 16; margin-top: 6px;
+  background: #000; border-radius: 2px; overflow: hidden; touch-action: none;
+}
+.stage-zoom { position: absolute; inset: 0; transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--rot, 0deg)) scale(var(--zoom, 1)) scale(var(--flip, 1), 1); transform-origin: center; }
+.stage-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage video { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; }
+.stage-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stage-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 16px; margin: 0; }
+
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; height: 44px; padding: 0 10px; background: var(--bg); }
+.tc { font-size: 0.78rem; color: var(--text); font-variant-numeric: tabular-nums; justify-self: start; letter-spacing: .02em; }
+.tc .tc-total { color: var(--muted); }
+.transport-end { justify-self: end; display: flex; gap: 2px; }
+.transport-end .icon-btn { width: 36px; height: 36px; }
+.play {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--text); display: grid; place-items: center; cursor: pointer;
+}
+.play:active { background: var(--surface-2); }
+.play svg { width: 26px; height: 26px; }
+.play:disabled { opacity: 0.35; }
+
+/* ---------- empty state ---------- */
+.empty { display: grid; gap: 10px; justify-items: center; padding: 18px 24px 28px; text-align: center; }
+.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 22px; border-radius: 10px; border: 0;
+  background: var(--sun); color: var(--sun-ink); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+  width: 100%;
+}
+.btn-primary.big { min-height: 52px; max-width: 340px; }
+.btn-primary:disabled { background: var(--surface-2); color: var(--muted); cursor: default; }
+.note { color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
+.note.error { color: var(--bad); }
+
+/* While a tool panel is open the timeline steps aside so the preview is big enough to judge the result. */
+.timeline-hidden { display: none; }
+/* the picture takes all the room above the controls (no empty band) */
+.stage { flex: 1 1 0; min-height: 0; height: auto; max-height: none; max-width: 100%; }
+.stage-pip { position: absolute; object-fit: cover; box-shadow: 0 4px 16px rgba(0,0,0,.45); pointer-events: none; }
+.proj-name { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 6px 2px; }

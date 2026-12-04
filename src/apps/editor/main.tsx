@@ -1,5 +1,8 @@
 import '../../styles/tokens.css';
-import './editor.css';
+import './styles/layout.css';
+import './styles/timeline.css';
+import './styles/sheets.css';
+import './styles/panels.css';
 import { render } from 'preact';
 import { App } from './App';
 import { loadSaved, saveNow, project } from '../../project/store';

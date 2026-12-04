@@ -1,0 +1,231 @@
+// AI: settings and key, captions, AI voice, auto edit, edit chat.
+import { test, expect, existsSync, FIX, CLIP, trackErrors, fresh, approveFormat, addClip } from './helpers';
+
+test('AI settings: key is stored only after saving, shown masked, and can be deleted', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => localStorage.removeItem('ai-settings'));
+  await page.reload();
+  await page.getByRole('button', { name: 'תפריט' }).click();
+  await page.getByRole('button', { name: 'הגדרות AI (Gemini)' }).click();
+  const field = page.locator('.sheet input[type=password]');
+  await expect(field).toBeVisible();
+  await expect(page.locator('.sheet')).toContainText('Google משתמשת בתוכן');
+  // a fake key never leaves the page as plain text in the UI
+  await field.fill('FAKE_KEY_FOR_TESTS_ONLY_1234567890');
+  await page.route('https://generativelanguage.googleapis.com/**', (r) =>
+    r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }) }));
+  await page.getByRole('button', { name: 'שמירה ובדיקה' }).click();
+  await expect(page.locator('.sheet .note.error')).toContainText('המפתח לא תקין. בדוק אותו בהגדרות ה-AI.');
+  await expect(page.locator('.sheet .note.error')).toContainText('תשובת Google');
+  await expect(page.locator('.key-row')).toContainText('7890');
+  await expect(page.locator('.sheet')).not.toContainText('FAKE_KEY_FOR_TESTS');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'מחיקה' }).click();
+  await expect(field).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ai-settings') ?? '{}').apiKey)).toBe('');
+});
+
+test('captions: consent first, then segments land on the timeline and can be styled and removed', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: true, privacyAccepted: false })));
+  await page.reload();
+  let sent = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    sent++;
+    const body = r.request().postDataJSON();
+    expect(body.contents[0].parts[1].inline_data.mime_type).toBe('audio/wav');
+    const segments = [
+      { start: 0.5, end: 1.6, text: 'היום אנחנו בקוסקו' },
+      { start: 1.8, end: 3.2, text: 'הנוף פה פשוט מדהים ומחר בבוקר אנחנו עולים למאצו פיצו' },
+    ];
+    await r.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ segments }) }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'כתוביות' }).click();
+  await page.getByRole('button', { name: 'צור כתוביות מהדיבור' }).click();
+  // consent dialog: privacy notice, Wi-Fi confirmation required before sending
+  const modal = page.locator('.modal');
+  await expect(modal).toContainText('Google משתמשת בתוכן');
+  await expect(modal.getByRole('button', { name: 'שליחה' })).toBeDisabled();
+  await modal.locator('input[type=checkbox]').check();
+  await modal.getByRole('button', { name: 'שליחה' }).click();
+  // the long segment is split into balanced captions
+  await expect(page.locator('.cap-list li')).toHaveCount(3, { timeout: 30_000 });
+  expect(sent).toBe(1);
+  await page.locator('.chip', { hasText: 'צהוב' }).click();
+  await page.locator('.done').click();
+  await expect(page.locator('.pill-caption')).toHaveCount(3);
+  // second time: no privacy notice
+  await page.locator('.tool', { hasText: 'כתוביות' }).click();
+  await page.getByRole('button', { name: 'צור מחדש מהדיבור' }).click();
+  await expect(modal).not.toContainText('Google משתמשת בתוכן');
+  await modal.getByRole('button', { name: 'ביטול' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'מחק את כל הכתוביות' }).click();
+  await expect(page.locator('.pill-caption')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('AI voice: text becomes a voiceover on the timeline', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  // 1 second of 24kHz 16-bit mono tone, like Gemini's raw PCM answer
+  const pcm = Buffer.alloc(48000);
+  for (let i = 0; i < 24000; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 10) * 8000), i * 2);
+  let sentText = '';
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    const body = r.request().postDataJSON();
+    sentText = body.contents[0].parts[0].text;
+    expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: pcm.toString('base64') } }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'קול AI' }).click();
+  await page.locator('.sheet textarea').fill('יום שלישי בפרו');
+  await page.locator('.chip', { hasText: 'רגוע' }).click();
+  await page.getByRole('button', { name: /^הוספה ב-/ }).click();
+  await expect(page.locator('.modal')).toContainText('הטקסט להקראה');
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  await expect(page.locator('.pill-audio')).toHaveCount(1, { timeout: 20_000 });
+  expect(sentText).toContain('יום שלישי בפרו');
+  expect(sentText).toContain('calmly');
+  expect(errors).toEqual([]);
+});
+
+test('auto edit: analyse, ask, plan, approve, draft with reasons and no mid-sentence cuts', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  const calls: string[] = [];
+  const reply = (obj: unknown) => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] });
+  let mediaId = '';
+  await page.route('https://generativelanguage.googleapis.com/**', async (r) => {
+    const parts = r.request().postDataJSON().contents[0].parts;
+    const text: string = parts[0].text;
+    if (text.includes('Analyse this ONE clip')) {
+      calls.push('analyse');
+      expect(parts.some((p: any) => p.inline_data?.mime_type === 'image/jpeg')).toBe(true);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: reply({
+        description: 'שקיעה מעל העיר', quality: 8, tags: ['city'],
+        highlights: [{ start: 0.5, end: 2.5, score: 9, reason: 'אור יפה' }],
+        speech: [{ start: 1.0, end: 2.8, text: 'שלום מקוסקו' }], avoid: [] }) });
+    }
+    if (text.includes('short plan')) {
+      calls.push(text.includes('Answers to your earlier questions') ? 'plan2' : 'plan1');
+      const questions = text.includes('Answers to your earlier questions') ? [] : ['להוסיף מוזיקה?'];
+      return r.fulfill({ status: 200, contentType: 'application/json', body: reply({ questions, title: 'יום בקוסקו', opening: 'השקיעה', structure: ['פתיחה', 'סיום'], lengthSec: 15 }) });
+    }
+    calls.push('edit');
+    mediaId = text.match(/id ([a-z0-9]+),/)?.[1] ?? '';
+    // cut that starts mid-sentence (1.5 is inside 1.0-2.8): the app must widen it to the sentence
+    return r.fulfill({ status: 200, contentType: 'application/json', body: reply({ title: 'יום בקוסקו',
+      segments: [{ mediaId, start: 1.5, end: 2.2, reason: 'הברכה' }, { mediaId: 'does-not-exist', start: 0, end: 1, reason: 'x' }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'עריכה אוטומטית' }).click();
+  await page.locator('.sheet textarea').fill('וולוג יומי');
+  await page.getByRole('button', { name: 'נתח והצע תוכנית' }).click();
+  await expect(page.locator('.modal')).toContainText('תמונות קטנות');
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  await expect(page.locator('.sheet')).toContainText('להוסיף מוזיקה?', { timeout: 30_000 });
+  await page.locator('.sheet input.text-field').fill('לא');
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await expect(page.locator('.plan-title')).toHaveText('יום בקוסקו');
+  await page.getByRole('button', { name: 'מאשר, תבנה טיוטה' }).click();
+  await expect(page.locator('.sheet .note.ok')).toContainText('1 קטעים', { timeout: 20_000 });
+  await expect(page.locator('.sheet .note.ok')).toContainText('1 קטעים לא תקינים הושמטו');
+  await expect(page.locator('.plan-list li')).toHaveText(['הברכה']);
+  // the same clip is analysed once even though it was added twice
+  expect(calls.filter((c) => c === 'analyse').length).toBe(1);
+  expect(calls).toEqual(['analyse', 'plan1', 'plan2', 'edit']);
+  const clip = await page.evaluate(() => (window as any).__dev?.store.project.value.clips[0] ?? null);
+  if (clip) { expect(clip.in).toBeCloseTo(1.0, 1); expect(clip.out).toBeGreaterThan(2.8); }
+  // undo brings the original clips back
+  await page.getByRole('button', { name: 'לבטל את הטיוטה' }).click();
+  await expect(page.locator('.clip')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('edit chat: shows what changes, applies only on approval, says no when unsupported', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  const errors = trackErrors(page);
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  const answers = [
+    { understood: true, reply: 'מוחק את הקליפ הראשון ומוסיף פילטר.', operations: [{ op: 'delete_clip', clip: 1 }, { op: 'filter', clip: 2, name: 'warm' }, { op: 'speed', clip: 9, value: 2 }] },
+    { understood: false, reply: 'אין לי אפשרות להוריד מוזיקה מהאינטרנט.', operations: [] },
+  ];
+  let n = 0;
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(answers[n++]) }] } }] }) }));
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוריד את הקליפ הראשון');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  // first message asks, and offers not to ask again in this session
+  await expect(page.locator('.modal')).toContainText('לא לשאול שוב');
+  await page.locator('.modal input[type=checkbox]').last().check();
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  const bubble = page.locator('.bubble.ai').last();
+  await expect(bubble).toContainText('קליפ 1 נמחק');
+  await expect(bubble).toContainText('פילטר חם');
+  await expect(bubble).toContainText('אין קליפ מספר 9');
+  // nothing changes before approval
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await expect(page.locator('.clip')).toHaveCount(2);
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוריד את הקליפ הראשון');
+  n = 0;
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0); // remembered for this session
+  await page.locator('.bubble.ai').last().getByRole('button', { name: 'אישור' }).click();
+  await expect(page.locator('.bubble.ai').last()).toContainText('בוצע');
+  // unsupported request: honest answer, no change offered
+  await page.locator('.chat-input input').fill('תוסיף מוזיקה מספוטיפיי');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await expect(page.locator('.bubble.ai').last()).toContainText('אין לי אפשרות');
+  await expect(page.locator('.bubble.ai').last().getByRole('button', { name: 'אישור' })).toHaveCount(0);
+  await page.locator('.sheet .icon-btn[aria-label="סגור"]').click();
+  await expect(page.locator('.clip')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('edit chat knows the new tools: effect, motion, mirror, voice and colour', async ({ page, browserName }) => {
+  test.skip(!existsSync(CLIP), 'fixture not generated');
+  test.skip(browserName === 'webkit', 'Windows WebKit has no video codecs');
+  await fresh(page);
+  await page.evaluate(() => localStorage.setItem('ai-settings', JSON.stringify({ apiKey: 'FAKE_KEY_FOR_TESTS_ONLY_1234567890', wifiOnly: false, privacyAccepted: true })));
+  await page.reload();
+  let prompt = '';
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => {
+    prompt = r.request().postDataJSON().contents[0].parts[0].text;
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+      understood: true, reply: 'מוסיף VHS, זום, מראה, קול נקי ובהירות.',
+      operations: [{ op: 'effect', clip: 1, name: 'vhs' }, { op: 'motion', clip: 1, name: 'zoom-in' }, { op: 'mirror', clip: 2 },
+        { op: 'voice', clip: 0, name: 'clean' }, { op: 'adjust', clip: 1, name: 'brightness', value: 0.3 }] }) }] } }] }) });
+  });
+  await addClip(page, 'הוספת קליפים');
+  await page.locator('.tool', { hasText: 'צ׳אט' }).click();
+  await page.locator('.chat-input input').fill('תוסיף VHS לקליפ הראשון');
+  await page.getByRole('button', { name: 'שלח' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'שליחה' }).click();
+  const bubble = page.locator('.bubble.ai').last();
+  for (const t of ['אפקט VHS', 'תנועה זום פנימה', 'הפוך במראה', 'אפקט קול קול נקי', 'התאמת צבע השתנתה']) await expect(bubble).toContainText(t);
+  expect(prompt).toContain('effect {clip, name}');
+  await bubble.getByRole('button', { name: 'אישור' }).click();
+  await expect(bubble).toContainText('בוצע');
+});
