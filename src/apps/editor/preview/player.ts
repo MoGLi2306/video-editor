@@ -80,13 +80,26 @@ export class Player {
     const at = clipAt(p, t);
     if (!at) { this.activeClipId = null; this.onFrame(t); return; }
     const el = this.video;
-    if (this.activeClipId !== at.clip.id && this.nextClipId === at.clip.id) {
+    const prev = this.activeClipId ? p.clips.find((c) => c.id === this.activeClipId) : undefined;
+    // a split clip goes on in the same file where the last part ended: keep the same element
+    // playing (no seek, no swap), so there is no stop at the cut
+    const flows = playing.value && !!prev && this.activeClipId !== at.clip.id && !prev.freeze && !at.clip.freeze &&
+      prev.mediaId === at.clip.mediaId &&
+      el.dataset.src === objectUrl(at.clip.mediaId) && Math.abs(el.currentTime - at.source) < 0.15;
+    if (flows) {
+      this.activeClipId = at.clip.id;
+      if (this.nextClipId === at.clip.id) this.nextClipId = null;
+      el.playbackRate = Math.max(0.1, Math.min(8, rateAt(at.clip, localAt(at.clip, at.source))));
+      el.muted = at.clip.muted || at.clip.volume === 0 || (!!at.clip.ramp && at.clip.ramp !== 'none');
+      setVolume(el, at.clip.volume);
+      setFx(el, at.clip.voice);
+    } else if (this.activeClipId !== at.clip.id && this.nextClipId === at.clip.id) {
       // the other element already holds this clip: swap
       this.active = 1 - this.active;
       this.nextClipId = null;
     }
     this.activeClipId = at.clip.id;
-    this.load(this.video, at.clip, at.source);
+    if (!flows) this.load(this.video, at.clip, at.source);
     if (el !== this.video) el.pause();
     const next = p.clips[at.index + 1];
     if (next && this.nextClipId !== next.id) {
